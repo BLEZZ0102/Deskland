@@ -87,6 +87,25 @@ kpackagetool6 --type Plasma/Wallpaper --install /tmp/fieldscape-plasma.zip
 The ZIP includes the complete free-theme sources/assets, host QML, GPL license
 and attribution notices. No paid theme implementation is present.
 
+### Private themes from an official licensed installation
+
+If you own the Wallpaper edition and have its official `Themes` directory,
+import it into your user profile with:
+
+```sh
+python3 linux/fieldscape.py import-themes /path/to/Deskland/Themes
+python3 linux/fieldscape.py themes
+python3 linux/fieldscape.py configure --screen 0 --theme local-lake
+```
+
+The import copies supported theme files to `~/.local/share/fieldscape/private-themes/`
+and adds the available themes to KDE's Fieldscape theme picker. It leaves paid
+files outside the Git checkout and outside distributable ZIPs. To select the
+same private theme on another screen, repeat the `configure` command with that
+screen number. Keep the copied files private under your Deskland license.
+Some seasonal themes, including Ski, are separate official downloads; obtain
+their files through Deskland's own More Themes flow before importing them.
+
 To remove it, select another wallpaper or run `restore`, then:
 
 ```sh

@@ -14,6 +14,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 parser = argparse.ArgumentParser()
 parser.add_argument("package", type=Path)
 parser.add_argument("--output", type=Path, required=True)
+parser.add_argument("--library", type=Path, help="Optional local themes.json library to validate privately")
 args = parser.parse_args()
 QtWebEngineQuick.initialize()
 app = QGuiApplication(sys.argv)
@@ -62,6 +63,40 @@ def metrics():
 
 args.output.mkdir(parents=True, exist_ok=True)
 results = []
+if args.library:
+    library = args.library.resolve()
+    entries = json.loads((library / "themes.json").read_text())["themes"]
+    for entry in entries:
+        page = library / entry.get("page", "missing")
+        if not page.is_file():
+            continue
+        root.setProperty("localThemeUrl", QUrl.fromLocalFile(str(page)))
+        root.setProperty("rectangles", [[100, 100, 164, 184], [400, 250, 464, 334]])
+        wait(200)
+        for _ in range(50):
+            wait(200)
+            if root.property("ready"):
+                break
+        assert root.property("ready"), f'{entry["id"]}: handshake failed'
+        wait(1700)
+        assert root.property("scriptErrors") == 0, f'{entry["id"]}: JavaScript errors'
+        state = json.loads(js("JSON.stringify({icons:typeof icons !== 'undefined' ? icons.length : null, frame:typeof frameN !== 'undefined' ? frameN : null, paused:typeof paused !== 'undefined' ? paused : null})"))
+        image = view.grabWindow()
+        colors = {image.pixelColor(x, y).rgba() for x in range(0, image.width(), 40)
+                  for y in range(0, image.height(), 40)}
+        assert len(colors) > 10, f'{entry["id"]}: blank/flat render'
+        assert image.save(str(args.output / (entry["id"] + ".png")))
+        root.setProperty("paused", True)
+        wait(300)
+        paused = js("typeof paused !== 'undefined' ? paused : null")
+        assert paused in ("true", "null"), f'{entry["id"]}: pause lost'
+        root.setProperty("paused", False)
+        wait(300)
+        results.append({"theme": entry["id"], "ready": True, "script_errors": 0,
+                        "sampled_colors": len(colors), "state": state})
+    print(json.dumps(results, indent=2))
+    view.close()
+    sys.exit(0)
 for theme in ("beach", "meadow"):
     root.setProperty("theme", theme)
     root.setProperty("rectangles", [[100, 100, 164, 184], [400, 250, 464, 334]])
@@ -72,6 +107,7 @@ for theme in ("beach", "meadow"):
             break
     assert root.property("ready"), f"{theme}: host handshake failed"
     wait(1800)
+    assert root.property("scriptErrors") == 0, f"{theme}: JavaScript errors"
     initial = metrics()
     assert initial["ready"] and initial["webgl"] and initial["count"] == 2, initial
     assert initial["x"] == 100, initial

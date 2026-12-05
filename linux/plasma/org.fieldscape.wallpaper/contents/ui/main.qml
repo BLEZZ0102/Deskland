@@ -78,6 +78,11 @@ WallpaperItem {
         id: scene
         anchors.fill: parent
         theme: root.configuration.Theme
+        localThemeUrl: root.configuration.LocalThemeUrl
+        parameters: {
+            try { return JSON.parse(root.configuration.LocalThemeSettings || "{}") }
+            catch (e) { return {} }
+        }
         paused: root.configuration.Paused || (root.configuration.AutoPause && root.covered
             && !KWindowSystem.showingDesktop)
         seed: root.configuration.Seed

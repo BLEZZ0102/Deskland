@@ -8,10 +8,79 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+import uuid
 
 PLUGIN = "org.fieldscape.wallpaper"
 ROOT = Path(__file__).resolve().parents[1]
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "fieldscape"
+DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "fieldscape"
+
+
+def local_themes():
+    library = DATA / "local-themes.json"
+    return json.loads(library.read_text()) if library.exists() else []
+
+
+def theme_config(theme):
+    if theme in ("beach", "meadow"):
+        return {"Theme": theme, "LocalThemeUrl": "", "LocalThemeSettings": "{}"}
+    selected = next((t for t in local_themes() if t["id"] == theme), None)
+    if not selected:
+        raise SystemExit(f"Unknown theme: {theme}. Import its local files first.")
+    return {"Theme": theme, "LocalThemeUrl": selected["url"],
+            "LocalThemeSettings": json.dumps(selected["params"])}
+
+
+def import_themes(source):
+    """Keep user-supplied theme files outside the repo and public package."""
+    source = source.resolve()
+    manifest = source / "themes.json"
+    if not manifest.is_file():
+        raise SystemExit("Choose a theme library directory containing themes.json.")
+    registry = json.loads(manifest.read_text())
+    candidates = []
+    english_file = source / "i18n/en.json"
+    english = json.loads(english_file.read_text()).get("themes", {}) if english_file.is_file() else {}
+    for theme in registry.get("themes", []):
+        page = theme.get("page", "")
+        path = (source / page).resolve()
+        if not page or not path.is_relative_to(source) or not path.is_file():
+            continue
+        params = {p["key"]: p["default"] for g in theme.get("groups", [])
+                  for p in g.get("params", []) if "key" in p and "default" in p}
+        candidates.append((theme, path.relative_to(source), params))
+    if not candidates:
+        raise SystemExit("No local theme pages found in this library.")
+    destination = DATA / "private-themes" / uuid.uuid4().hex
+    if destination.is_relative_to(source):
+        raise SystemExit("Source directory must be separate from Fieldscape's data directory.")
+    allowed = {".html", ".htm", ".js", ".mjs", ".css", ".json", ".png", ".jpg", ".jpeg",
+               ".webp", ".gif", ".svg", ".ico", ".avif", ".mp4", ".webm", ".woff", ".woff2",
+               ".ttf", ".otf", ".glsl", ".vert", ".frag", ".txt"}
+    for path in source.rglob("*"):
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in allowed:
+            continue
+        relative = path.relative_to(source)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+    imported = []
+    for theme, page, params in candidates:
+        imported.append({"id": "local-" + theme["id"],
+                         "name": english.get(theme["id"], {}).get("name", theme.get("name", theme["id"])) + " (local)",
+                         "url": (destination / page).as_uri(), "params": params})
+    replaced = {t["id"] for t in imported}
+    merged = [t for t in local_themes() if t["id"] not in replaced] + imported
+    library = DATA / "local-themes.json"
+    temporary = library.with_suffix(".tmp")
+    temporary.write_text(json.dumps(merged, indent=2) + "\n")
+    temporary.replace(library)
+    for desktop in status():
+        if desktop["screen"] >= 0 and desktop["plugin"] == PLUGIN:
+            configure(desktop["screen"], "LocalThemes", json.dumps(merged))
+    print(json.dumps([{"id": t["id"], "name": t["name"]} for t in imported], indent=2))
 
 
 def plasma(script):
@@ -53,6 +122,7 @@ def status():
 
 
 def activate(screen, theme):
+    settings = theme_config(theme)
     before = [d for d in status() if d["screen"] == screen]
     if not before:
         raise SystemExit(f"No active desktop on screen {screen}.")
@@ -69,7 +139,9 @@ def activate(screen, theme):
     plasma(f'for (const d of desktops()) {{ if (d.screen !== {screen}) continue; '
            f'd.wallpaperPlugin={json.dumps(PLUGIN)}; '
            f'd.currentConfigGroup=["Wallpaper",{json.dumps(PLUGIN)},"General"]; '
-           f'd.writeConfig("Theme",{json.dumps(theme)}); }}')
+           f'const settings={json.dumps(settings)}; '
+           'for(const key of Object.keys(settings)) d.writeConfig(key,settings[key]); }')
+    configure(screen, "LocalThemes", json.dumps(local_themes()))
     print(json.dumps(status(), indent=2))
 
 
@@ -98,12 +170,15 @@ def main():
     build = sub.add_parser("package")
     build.add_argument("output", type=Path)
     sub.add_parser("install")
+    imported = sub.add_parser("import-themes")
+    imported.add_argument("source", type=Path)
+    sub.add_parser("themes")
     active = sub.add_parser("activate")
     active.add_argument("--screen", type=int, default=0)
-    active.add_argument("--theme", choices=("beach", "meadow"), default="beach")
+    active.add_argument("--theme", default="beach")
     config = sub.add_parser("configure")
     config.add_argument("--screen", type=int, default=0)
-    config.add_argument("--theme", choices=("beach", "meadow"))
+    config.add_argument("--theme")
     config.add_argument("--pause", choices=("yes", "no"))
     config.add_argument("--auto-pause", choices=("yes", "no"))
     config.add_argument("--seed", type=int)
@@ -120,8 +195,15 @@ def main():
                             "--upgrade" if existing.exists() else "--install", str(archive)], check=True)
     elif args.command == "activate":
         activate(args.screen, args.theme)
+    elif args.command == "import-themes":
+        import_themes(args.source)
+    elif args.command == "themes":
+        print(json.dumps(local_themes(), indent=2))
     elif args.command == "configure":
-        for key, value in (("Theme", args.theme), ("Paused", args.pause),
+        if args.theme is not None:
+            for key, value in theme_config(args.theme).items():
+                configure(args.screen, key, value)
+        for key, value in (("Paused", args.pause),
                            ("AutoPause", args.auto_pause), ("Seed", args.seed)):
             if value is not None:
                 if key in ("Paused", "AutoPause"):
