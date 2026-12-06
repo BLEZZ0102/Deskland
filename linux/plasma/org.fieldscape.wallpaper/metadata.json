@@ -1,0 +1,13 @@
+{
+  "KPackageStructure": "Plasma/Wallpaper",
+  "KPlugin": {
+    "Id": "org.fieldscape.wallpaper",
+    "Name": "Fieldscape",
+    "Description": "Adaptive Beach and Meadow wallpapers, based on Deskland Preview",
+    "Icon": "preferences-desktop-wallpaper",
+    "License": "GPL-3.0-only",
+    "Version": "0.1.0",
+    "Authors": [{"Name": "Fieldscape contributors"}]
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
