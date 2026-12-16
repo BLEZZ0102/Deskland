@@ -6,6 +6,8 @@ Deskland turns the space around your icons into a living landscape. Move, add or
 
 This is the **free, open-source Preview**, not a time-limited trial. It includes the complete **Beach** and **Meadow** themes, the Windows host, settings and sharing tools.
 
+> **Using macOS or looking for the full edition?** Official **Windows and macOS** apps (with free Beach & Meadow themes, multi-monitor support and the full Wallpaper Edition) are available at [deskland.app](https://deskland.app).
+
 **English** · [简体中文](#中文说明) · [Official website](https://deskland.app) · [Features](#features) · [Build from source](#build-from-source)
 
 ![Meadow — included in Deskland Preview](docs/images/meadow.webp)
@@ -123,6 +125,8 @@ Issues and suggestions are welcome through GitHub Issues. This is an independent
 Deskland 是一款 Windows 自适应动态壁纸。移动、添加或删除桌面图标时，海岸线、草地、云朵和阴影会实时围绕图标调整。全部在本地实时演算，不使用 AI，无需账号或 API Key。
 
 本仓库是**免费的开源体验版，不是限时试用版**，包含完整的沙滩和草地主题、Windows 宿主、设置界面与分享工具。
+
+> **使用 macOS 或需要完整版？** 官方 **Windows 与 macOS 版本**（含免费沙滩/草地主题、多屏支持与完整壁纸版）均可在 [deskland.app](https://deskland.app/zh/) 下载。
 
 [官方网站](https://deskland.app) · [从源码运行](#build-from-source) · [许可](#credits-and-license)
 
