@@ -76,6 +76,42 @@
               "default": 1
             }
           ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "月光下的配色；自动：按本机时间，傍晚渐暗、清晨渐亮",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 0
+            },
+            {
+              "key": "lantern",
+              "label": "男孩提灯",
+              "hint": "夜里男孩收起风筝，提一盏小灯",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "fireflies",
+              "label": "萤火虫",
+              "hint": "夜里草地上萤火虫的多少（白天不显示）",
+              "min": 0,
+              "max": 1,
+              "step": 0.05,
+              "default": 0.5,
+              "format": "percent"
+            }
+          ]
         }
       ]
     },
@@ -169,6 +205,22 @@
               "step": 1,
               "default": 3,
               "unit": "只"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "月光下的配色；自动：按本机时间，傍晚渐暗、清晨渐亮",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 0
             }
           ]
         }

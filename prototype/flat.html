@@ -164,7 +164,7 @@ const PREVIEW = QS.has('preview');     // 预览模式：设置窗口里的缩�
 const P = {
   sigma: 85, warp: 34, shallow: 260, shoal: 110,
   speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
-  kayaks: 2, birds: 3, palms: 4, debug: false, snap: true, cap30: true,
+  kayaks: 2, birds: 3, palms: 4, night: 0, debug: false, snap: true, cap30: true,
 };
 const DEFAULTS = Object.assign({}, P);
 const SLIDERS = [
@@ -353,6 +353,7 @@ uniform vec4 uKay[4];          // x, y, 朝向, 划桨相位
 uniform vec4 uRip[6];
 uniform float uBirdN;
 uniform vec4 uBird[8];         // x, y, 朝向, 翅膀展开程度
+uniform float uNight;          // 夜晚：0 白天 → 1 夜里
 out vec4 o;
 
 // ---- 调色板（sRGB）----
@@ -674,6 +675,12 @@ void main() {
   }
 
   if (uDebug > 0.5) col = mix(col, vec3(0.9, 0.15, 0.15), 1.0 - ss(0.0, 1.5, abs(s0)));
+  if (uNight > 0.001) {                  // 夜晚：降一部分饱和度、整体压暗偏蓝，亮处（云、浪花、沙）留一点月光
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 moon = mix(vec3(lum), col, 0.35) * vec3(0.46, 0.52, 0.64);
+    moon += vec3(0.04, 0.045, 0.06) * smoothstep(0.6, 0.95, lum);
+    col = mix(col, moon, uNight);
+  }
   // 印刷感：整体再叠一层极轻的颗粒
   col *= 1.0 + (g2 - 0.5) * 0.035 * gAmt;
   o = vec4(col, 1.0);
@@ -1070,6 +1077,21 @@ function draw(now) {
   drawMaldivesPalms(now, palmPR, configureBeachPass);
   if (measure) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); frameMs = performance.now() - t0; }
 }
+/* ---------- 夜晚：关闭 / 开启 / 自动（按本机时钟，傍晚渐暗、清晨渐亮）；切换时慢慢过渡 ---------- */
+let nightCur = -1, nightLast = 0;
+function nightTarget() {
+  if (P.night !== 2) return P.night === 1 ? 1 : 0;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  const ease = (a, b) => { const t = Math.min(Math.max((h - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return Math.max(ease(18.5, 20), 1 - ease(5, 6.5));
+}
+function nightMix(now) {
+  const dt = nightLast ? Math.min(Math.max((now - nightLast) / 1000, 0), 0.1) : 0, target = nightTarget();
+  nightCur = nightCur < 0 ? target : nightCur + (target - nightCur) * Math.min(1, dt * 1.2);
+  nightLast = now;
+  return nightCur;
+}
+
 function configureBeachPass(now, pass) {
   const { p, U } = pass;
   gl.useProgram(p);
@@ -1090,6 +1112,7 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uWave, P.wave); gl.uniform1f(U.uSigma, P.sigma);
   gl.uniform1f(U.uSpacing, P.spacing); gl.uniform1f(U.uWaves, P.waves);
   gl.uniform1f(U.uDebug, P.debug ? 1 : 0);
+  gl.uniform1f(U.uNight, nightMix(now));
   gl.uniform1f(U.uKayN, kayaks.length);
   gl.uniform4fv(U.uKay, kayBuf);
   gl.uniform4fv(U.uRip, ripBuf);
@@ -1222,7 +1245,7 @@ function applySettings(v) {
   // 只接受面板上有的参数：已经去掉的选项（颗粒感、渲染精度）即使旧的设置文件里还存着也不生效
   let field = false, kay = false, bird = false;
   for (const k in v) {
-    if (!SLIDERS.some(s => s.key === k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if ((k === 'night' ? ![0, 1, 2].includes(v[k]) : !SLIDERS.some(s => s.key === k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = k === 'palms' ? Math.max(0, Math.min(10, Math.round(Number.isFinite(v[k]) ? v[k] : DEFAULTS.palms))) : v[k];
     if (k === 'sigma' || k === 'warp') field = true;
     else if (k === 'kayaks') kay = true;

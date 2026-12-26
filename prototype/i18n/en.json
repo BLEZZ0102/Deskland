@@ -253,7 +253,8 @@
       "groups": [
         "Shoreline",
         "Water",
-        "Details"
+        "Details",
+        "Night"
       ],
       "params": {
         "palms": {
@@ -285,6 +286,15 @@
           "label": "Seabirds",
           "hint": "Gulls gliding and circling overhead",
           "unit": ""
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colors. Auto follows your PC's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
         }
       }
     },
@@ -392,7 +402,8 @@
       "groups": [
         "Around icons",
         "Clouds",
-        "Characters"
+        "Characters",
+        "Night"
       ],
       "params": {
         "sigma": {
@@ -422,6 +433,27 @@
             "Hide",
             "Show"
           ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colors. Auto follows your PC's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "lantern": {
+          "label": "Boy's lantern",
+          "hint": "At night the boy puts his kite away and carries a small lantern",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "fireflies": {
+          "label": "Fireflies",
+          "hint": "How many fireflies glow over the meadow at night (hidden during the day)"
         }
       }
     },
