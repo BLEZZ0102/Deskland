@@ -42,7 +42,11 @@ void main() {
     if (dot(q, q) < 400.0) {vec3 bird = gullSD(q, b.w);if (min(bird.x, bird.y) < .6) discard;}
   }
   float alpha = tree.a * uPalmOpacity;
-  o = vec4(tree.rgb * alpha, alpha);
+  // 夜晚：和主画面同一套月光调色，椰子树不会在夜里还是白天的绿色
+  float lum = dot(tree.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 moon = mix(vec3(lum), tree.rgb, 0.35) * vec3(0.46, 0.52, 0.64);
+  moon += vec3(0.04, 0.045, 0.06) * smoothstep(0.6, 0.95, lum);
+  o = vec4(mix(tree.rgb, moon, uNight) * alpha, alpha);
 }`;
 
 function makeMaldivesPalmAtlas() {

@@ -173,7 +173,7 @@ uniform vec2 uLeftAnkle, uRightAnkle, uFootAngles;
 uniform vec2 uGround;
 uniform vec3 uContactL, uContactR;
 uniform vec3 uPlace;
-uniform float uScale, uTime, uLook, uShadow, uRunWind, uTension, uKiteRock;
+uniform float uScale, uTime, uLook, uShadow, uRunWind, uTension, uKiteRock, uLantern;
 out vec4 o;
 vec4 over(vec4 base, vec4 top) {
   float alpha=top.a+base.a*(1.-top.a);
@@ -343,9 +343,22 @@ void main() {
   // 线从高举的线轮伸出，经过人物前方时仍可见，避免看起来从头或脚处起线。
   vec4 result=over(kite,person);
   result=over(result,vec4(.94,.92,.77,(1.-smoothstep(.4,1.1,line))*.94));
+  // 夜里收起风筝，手里提一盏暖色的灯；影子里只有灯的轮廓，没有光。单位是人物贴图的单位（约 0.3 屏幕像素）
+  vec4 lantern=vec4(0.);
+  if(uLantern>.5){
+    vec2 top=hand+vec2(0.,14.),lp=hand+vec2(0.,30.),d=(p-lp)/vec2(11.,15.);
+    float bail=1.-smoothstep(1.4,2.6,segment(p,hand,top));
+    float frame=1.-smoothstep(.95,1.12,max(abs(d.x),abs(d.y)));
+    float glass=1.-smoothstep(.7,.85,max(abs(d.x)*1.05,abs(d.y)));
+    vec3 lamp=mix(vec3(.18,.14,.12),vec3(1.,.82,.5),glass*(1.-uShadow));
+    float halo=exp(-dot(p-lp,p-lp)/1600.)*.32*(1.-uShadow)*(1.-frame);
+    lantern=over(vec4(vec3(1.,.85,.6),halo),vec4(lamp,frame));
+    lantern=over(vec4(vec3(.2,.16,.14),bail),lantern);
+    result=over(person,lantern);kite=vec4(0.);
+  }
   float contactL=(1.-smoothstep(.65,1.15,length((p-uContactL.xy)/vec2(7.,2.6))))*uContactL.z;
   float contactR=(1.-smoothstep(.65,1.15,length((p-uContactR.xy)/vec2(7.,2.6))))*uContactR.z;
-  float silhouette=max(max(person.a,kite.a),max(contactL,contactR));
+  float silhouette=max(max(max(person.a,kite.a),lantern.a*.8),max(contactL,contactR));
   o=mix(result,vec4(vec3(silhouette),1.),uShadow);
 }`);
   const texture=gl.createTexture(),runTexture=gl.createTexture();
@@ -499,7 +512,7 @@ void main() {
     gl.uniform2f(shader.U.uFootAngles,rig.left.angle,rig.right.angle);
     gl.uniform2f(shader.U.uGround,...ground.line);gl.uniform3f(shader.U.uContactL,...ground.contacts[0]);gl.uniform3f(shader.U.uContactR,...ground.contacts[1]);
     gl.uniform2f(shader.U.uBody,...pose.body);gl.uniform2f(shader.U.uLegs,...pose.legs);gl.uniform2f(shader.U.uHand,...pose.hand);
-    gl.uniform2f(shader.U.uTug,...pose.tugOffset);gl.uniform1f(shader.U.uTension,linePull);gl.uniform1f(shader.U.uKiteRock,kiteRock);
+    gl.uniform2f(shader.U.uTug,...pose.tugOffset);gl.uniform1f(shader.U.uTension,linePull);gl.uniform1f(shader.U.uKiteRock,kiteRock);gl.uniform1f(shader.U.uLantern,window.meadowLantern||0);
     gl.uniform2f(shader.U.uReelHand,...pose.reelHand);gl.uniform1f(shader.U.uLook,pose.look);
     gl.uniform1f(shader.U.uScale,k);gl.uniform1f(shader.U.uTime,time);gl.uniform1f(shader.U.uRunWind,runWind);
     const regions=[
@@ -526,6 +539,7 @@ void main() {
       gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
     }
-    return {rect:[left/k,top/k,width/k,height/k],shadow:layers[0],actor:layers[1],state};
+    const lamp=[position.x+pose.hand[0]*s,position.y+(pose.hand[1]+30)*s,s];   // 提灯在屏幕上的位置，主画面在夜色之后给它加光
+    return {rect:[left/k,top/k,width/k,height/k],shadow:layers[0],actor:layers[1],state,lamp};
   }};
 }
