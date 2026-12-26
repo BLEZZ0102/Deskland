@@ -796,6 +796,7 @@ function onHost(m) {
       showAutostartWarn();
       showUpdate();
       showTheme();
+      shareBusy(shareState);                                 // 分享按钮文字按界面语言填（原来首次打开时一直是 HTML 里的中文）
       document.documentElement.classList.add('ready');
     });
   } else if (m.t === 'themeChanged') {
