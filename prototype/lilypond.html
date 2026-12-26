@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Lily Pond</title>
+<!-- 睡莲池（自制）：图标停在开阔的水面上，四周是一片片睡莲叶和几朵睡莲，几条锦鲤在叶子下面穿梭 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['水波', 'Water ripples', '光标划过水面时荡开的波纹', 'Rings spread across the water as the cursor moves'], push: ['睡莲晃动', 'Pads bob', '波纹经过时睡莲叶跟着轻轻起伏', 'Lily pads bob as the rings pass'], life: ['锦鲤反应', 'Koi react', '锦鲤被快速的光标惊走，光标停下后好奇地游近', 'Koi dart away from a fast cursor and drift back curious when it rests'] },
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
+  bg: '#2c6a68',
+  defaults: { cursor: 1, sigma: 70, warp: 30, pads: 0.75, koi: 5 },
+  uni: ['pads'],
+  glsl: `
+#define PADS uP[0]
+const vec3 WATER_D = vec3(0.13, 0.36, 0.37), WATER_L = vec3(0.24, 0.52, 0.50);
+const vec3 PAD_A = vec3(0.42, 0.66, 0.36), PAD_B = vec3(0.58, 0.76, 0.40), PAD_RIM = vec3(0.24, 0.45, 0.25);
+
+// 一片叶子：返回 (到叶边的距离 <0 在叶里, 局部角度, 半径, 叶子编号)
+vec4 padAt(vec2 p, out vec2 ctr, out float rad, out float hsh) {
+  const float G = 100.0;
+  vec2 c0 = floor(p / G);
+  float best = 1e9, bestPri = -1.0; vec4 r = vec4(1e9);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    float h = hash2(c + uSeed);
+    if (h > PADS) continue;
+    vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 3.7), hash2(c + 8.1))) * G;
+    float R = G * (0.28 + 0.36 * hash2(c + 5.3));
+    if (field(cp) < R * 0.45 + 6.0) continue;                // 离图标的空水面远一点
+    float d = length(p - cp) - R;
+    if (d > 1.5) continue;
+    float a0 = hash2(c + 9.9) * 6.2832, ang = atan(p.y - cp.y, p.x - cp.x);
+    float da = abs(mod(ang - a0 + 3.1416, 6.2832) - 3.1416);
+    float notch = (0.16 - da) * length(p - cp);               // 一道 V 形缺口
+    d = max(d, notch);
+    float pri = hash2(c + 1.3);
+    if (d < 1.5 && pri > bestPri) { bestPri = pri; r = vec4(d, ang - a0, length(p - cp), h); ctr = cp; rad = R; hsh = hash2(c + 2.2); }
+  }
+  return r;
+}
+float padDist(vec2 p) { vec2 c; float R, h; return padAt(p, c, R, h).x; }
+
+vec4 scene(vec2 p) {
+  // 水：深青绿，水底几片更深的水草影子；图标所在的空水面稍亮
+  float f = field(p);
+  vec3 col = mix(WATER_L, WATER_D, ss(-40.0, 260.0, f));
+  col = mix(col, WATER_D * 0.8, ss(0.45, 0.85, N(p, 1400.0).r) * 0.45);
+  col *= 1.0 + (N(p + 77.0, 520.0).g - 0.5) * 0.08;
+  // 叶子的影子（右下方）
+  float sd = padDist(p - vec2(7.0, 10.0));
+  col = mix(col, col * 0.62, ss(4.0, -4.0, sd) * 0.8);
+  vec2 cp; float R, hh;
+  vec4 pd = padAt(p, cp, R, hh);
+  float m = 0.0;
+  if (pd.x < 1.5) {
+    float t = pd.z / R;
+    vec3 pc = mix(PAD_A, PAD_B, hh);
+    pc *= 1.0 + 0.10 * dot(normalize(p - cp + 0.001), vec2(-0.6, -0.8)) * t;   // 左上受光
+    float vein = abs(fract(pd.y * 13.0 / 6.2832 + 0.5) - 0.5) * 6.2832 / 13.0 * pd.z;
+    pc = mix(pc, pc * 0.82, (1.0 - ss(0.4, 1.4, vein)) * ss(0.1, 0.3, t) * 0.6);
+    pc = mix(pc, PAD_B * 1.12, (1.0 - ss(0.0, 3.0, pd.z)) * 0.6);                // 叶心
+    pc = mix(pc, PAD_RIM, ss(-5.0, -1.0, pd.x) * 0.7);                          // 叶边
+    pc *= 1.0 + (N(p, 70.0).b - 0.5) * 0.14;
+    col = mix(col, pc, ss(1.0, -1.0, pd.x));
+    m = ss(1.0, -1.0, pd.x);
+  }
+  // 睡莲花：单独一层，盖在所有叶子上面，不会被叶边切掉
+  {
+    const float G = 100.0;
+    vec2 c0 = floor(p / G);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + uSeed) > PADS) continue;
+      vec2 cp2 = (c + 0.2 + 0.6 * vec2(hash2(c + 3.7), hash2(c + 8.1))) * G;
+      float R2 = G * (0.28 + 0.36 * hash2(c + 5.3));
+      if (field(cp2) < R2 * 0.45 + 6.0) continue;
+      float h2 = hash2(c + 2.2);
+      if (h2 >= 0.22) continue;
+      vec2 fc = cp2 + rot(vec2(R2 * 0.3, 0.0), h2 * 40.0);
+      vec2 q = p - fc; float rr = length(q), ang = atan(q.y, q.x);
+      float fr = min(R2 * 0.42, 22.0);
+      if (rr > fr * 1.3 + 6.0) continue;
+      float pet = fr * (0.55 + 0.45 * pow(abs(cos(ang * 4.0 + h2 * 9.0)), 0.6));
+      float pet2 = fr * 0.7 * (0.55 + 0.45 * pow(abs(cos(ang * 4.0 + 0.785 + h2 * 9.0)), 0.6));
+      vec3 pink = mix(vec3(0.97, 0.66, 0.78), vec3(1.0, 0.92, 0.95), ss(fr, 0.0, rr));
+      col = mix(col, col * 0.7, ss(pet + 4.0, pet, length(q - vec2(3.0, 4.0))) * 0.5);
+      col = mix(col, pink * 0.9, ss(pet + 1.0, pet - 1.0, rr));
+      col = mix(col, pink * 1.05, ss(pet2 + 1.0, pet2 - 1.0, rr));
+      col = mix(col, vec3(1.0, 0.86, 0.35), ss(fr * 0.2, fr * 0.12, rr));
+      m = max(m, ss(pet + 1.0, pet - 1.0, rr));
+    }
+  }
+  col *= 1.0 + grain(p) * 0.03;
+  return vec4(col, m);
+}
+
+// 锦鲤：obj = (x, y, 朝向, 种类 + 大小)。返回 rgb + 覆盖度（叶子下面的只画一个淡淡的影子）
+float koiShape(vec2 q, out float fins) {
+  // 身体：一根从头到尾逐渐变细的胶囊
+  float x = clamp(q.x, -17.0, 13.0);
+  float t = (13.0 - x) / 30.0;                                  // 0 头 → 1 尾根
+  float r = mix(6.2, 1.6, t * t) * (1.0 - 0.35 * ss(0.85, 1.0, 1.0 - t) * 0.0);
+  r *= 1.0 - ss(9.0, 13.0, q.x) * 0.25;
+  float body = length(vec2(q.x - x, q.y)) - r;
+  // 尾鳍：接在尾根上的扇形
+  vec2 tq = q - vec2(-16.0, 0.0);
+  float tail = max(abs(tq.y) - 1.5 - (-tq.x) * 0.75, max(tq.x - 0.5, -tq.x - 10.0 + abs(tq.y) * 0.5));
+  // 胸鳍
+  vec2 fq = vec2(q.x - 5.0, abs(q.y) - 6.5);
+  fins = length(fq * vec2(1.0, 1.7)) - 3.0;
+  return min(body, tail);
+}
+vec3 koi(vec2 p, vec3 col, vec4 ob, int i, float water) {
+  float vis = fract(ob.w) / 0.99, kind = floor(ob.w);
+  if (vis < 0.01) return col;
+  vis = vis * vis * (3.0 - 2.0 * vis);
+  float size = 1.5 + 0.35 * hash2(vec2(float(i), 4.0)) * 1.0 + 0.2;
+  vec2 q = rot(p - ob.xy, -ob.z) / size;
+  // 鱼游过时水面被搅动：身后一道很淡、会散开的亮纹，只在水面（叶子上不画）
+  {
+    float bk = -q.x - 14.0;
+    if (bk > 0.0 && bk < 60.0 && abs(q.y) < 26.0 && water > 0.0) {
+      float spread = 3.0 + bk * 0.32;
+      float w = (1.0 - ss(0.0, spread, abs(q.y))) * ss(0.0, 6.0, bk) * (1.0 - ss(15.0, 60.0, bk));
+      w *= 0.55 + 0.45 * sin(bk * 0.5 - uTime * 2.5 + float(i));
+      col += vec3(0.55, 0.8, 0.78) * w * 0.05 * vis * water;
+    }
+  }
+  if (dot(q, q) > 1300.0) return col;
+  float ph = float(i) * 1.7;
+  q.y += sin(uTime * 4.5 + ph + q.x * 0.16) * 2.6 * ss(6.0, -24.0, q.x);   // 往后越摆越大
+  float fins;
+  float d = koiShape(q, fins);
+  // 影子（池底，偏右下）
+  vec2 sq = rot(p - ob.xy - vec2(7.0, 10.0), -ob.z) / size;
+  float sf; float sd = koiShape(sq, sf);
+  col = mix(col, col * 0.75, ss(0.5, -0.5, sd) * 0.45 * water * vis);
+  vec3 base = kind < 0.5 ? vec3(1.0, 0.45, 0.12) : kind < 1.5 ? vec3(0.98, 0.96, 0.92) : vec3(1.0, 0.78, 0.25);
+  vec3 spot = kind < 0.5 ? vec3(0.98, 0.96, 0.92) : kind < 1.5 ? vec3(0.92, 0.22, 0.12) : vec3(0.98, 0.55, 0.15);
+  float pat = ss(0.47, 0.53, N(q * 2.2 + ph * 30.0, 110.0).r);
+  vec3 fc = mix(base, spot, pat);
+  fc *= 1.0 - 0.22 * ss(1.0, 6.0, abs(q.y));                    // 两侧暗一点，显得圆
+  fc = mix(fc, fc * 0.85 + 0.15, ss(-12.0, -24.0, q.x));        // 尾巴半透明、淡一点
+  float a = max(ss(0.5, -0.5, d), ss(0.5, -0.5, fins) * 0.6) * vis;
+  // 在水里：画全；在叶子下面：只露出一点模糊的暗影
+  vec3 under = mix(col * (1.0 - 0.34 * ss(4.0, -4.0, d) * vis), fc * col * 1.4, ss(2.0, -4.0, d) * 0.18 * vis);
+  return mix(under, mix(col, fc, a * 0.95), water);
+}
+
+// 停在睡莲叶上的蜻蜓（白天）：翅膀平摊，偶尔颤一下；时间到了淡入淡出
+vec2 dragS(vec2 q, float flut) {
+  float body = 1.0 - ss(0.3, 1.1, segD(q, vec2(-10.0, 0.0), vec2(4.0, 0.0)) - 0.55);
+  body = max(body, 1.0 - ss(0.0, 1.0, length(q - vec2(5.2, 0.0)) - 1.5));
+  float wing = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float sy = i < 2 ? 1.0 : -1.0, fx = (i == 0 || i == 2) ? 1.6 : -1.4;
+    vec2 wq = rot(q - vec2(fx, sy * 1.4), -sy * (1.45 + flut * 0.1));
+    wing = max(wing, 1.0 - ss(0.0, 0.6, length((wq - vec2(4.8, 0.0)) * vec2(1.0 / 5.0, 1.0 / 1.35)) - 1.0));
+  }
+  return vec2(body, wing);
+}
+vec3 perch(vec2 p, vec3 col) {
+  const float G = 170.0;
+  vec2 c = floor(p / G);
+  float h = hash2(c + 61.0);
+  float day = 1.0 - ss(0.1, 0.55, uNight);
+  if (h > 0.6 || day < 0.01) return col;
+  vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 62.0), hash2(c + 63.0))) * G;
+  vec2 v = p - cp;
+  if (dot(v, v) > 484.0) return col;
+  float ph = fract((uTime + h * 50.0) / (26.0 + 10.0 * h));
+  float vis = ss(0.0, 0.14, ph) * (1.0 - ss(0.7, 0.84, ph)) * day;
+  if (vis < 0.01) return col;
+  vec2 pc; float R, hh;
+  vec4 pd = padAt(cp, pc, R, hh);
+  vis *= ss(-3.0, -8.0, pd.x);                                     // 只停在叶子上
+  if (vis < 0.01) return col;
+  float ang = h * 6.2832;
+  float tw = pow(max(0.0, sin(uTime * 0.7 + h * 9.0)), 12.0) * sin(uTime * 38.0);
+  vec2 sd = dragS(rot(v - vec2(3.0, 4.5), -ang), 0.0);
+  col *= 1.0 - (sd.x * 0.2 + sd.y * 0.07) * vis;
+  vec2 m = dragS(rot(v, -ang), tw);
+  float hc = hash2(c + 64.0);
+  vec3 bc = hc < 0.5 ? vec3(0.08, 0.45, 0.78) : vec3(0.75, 0.2, 0.12);
+  col = mix(col, vec3(0.85, 0.95, 1.0) * 0.9 + col * 0.1, m.y * 0.3 * vis);
+  col = mix(col, bc, m.x * vis);
+  return col;
+}
+
+vec3 liveCore(vec2 p, vec4 b);
+// 光标涟漪：折射水底 / 倒影，浪峰受光；没有光标时完全不走这里
+vec3 live(vec2 p, vec4 b) {
+  float wm = (1.0 - b.a) + b.a * 0.7 * ss(0.0, 0.3, uCurA);   // 叶子只在“睡莲晃动”开着时才随波纹起伏
+  vec2 rg = vec2(0.0);
+  if (uRipN > 0 && wm > 0.01) {
+    rg = curRippleGrad(p);
+    if (dot(rg, rg) > 1e-8) { vec2 off = rg * 14.0; float ol = length(off); off *= min(1.0, 2.5 / max(ol, 1e-4)); b = mix(b, stat(p + off), wm); }   // 折射 ≤ 2.5px
+  }
+  vec3 c = liveCore(p, b);
+  if (uRipN > 0 && wm > 0.01) {
+    float sl = dot(rg, vec2(-0.6, -0.8));
+    c += vec3(0.85, 0.95, 1.0) * clamp(sl * 2.0, 0.0, 1.0) * 0.10 * wm;
+    c *= 1.0 - clamp(-sl * 1.5, 0.0, 0.5) * 0.07 * wm;
+  }
+  return c;
+}
+vec3 liveCore(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  float water = 1.0 - b.a;
+  col = perch(p, col);
+  for (int i = 0; i < 48; i++) { if (i >= uObjN) break; col = koi(p, col, uObj[i], i, water); }
+  if (water > 0.01) {
+    vec3 wc = col;
+    // 水面细碎的反光
+    vec2 w = p + vec2(uTime * 6.0, uTime * 3.0);
+    float n1 = N(w, 210.0).g, n2 = N(p - vec2(uTime * 4.0, -uTime * 5.0), 160.0).r;
+    float caus = 1.0 - ss(0.0, 0.09, abs(n1 - n2));                         // 柔和的水纹光，边缘宽，不会像线条爬行
+    wc += vec3(0.7, 0.95, 0.9) * caus * caus * 0.05;
+    col = mix(col, wc, water);
+  }
+  col = moon(col, uNight);
+  if (uNight > 0.01) {
+    // 夜里：花心一点点暖光、水面的星光闪烁
+    vec2 g = floor(p / 9.0);
+    float st = step(0.997, hash2(g + 3.0)) * (0.5 + 0.5 * sin(uTime * 2.0 + hash2(g) * 40.0)) * water;
+    col += vec3(0.8, 0.9, 1.0) * st * 0.5 * uNight;
+  }
+  return col;
+}
+`,
+  objects: [],
+  fish: [],
+  syncFish(first) {
+    const want = Math.round(P.koi);
+    for (let k = 0; k < this.fish.length; k++) this.fish[k].dead = k >= want;
+    while (this.fish.length < want) {
+      const k = this.fish.length;
+      this.fish.push({ x: SAFE.l + Math.random() * (W - SAFE.l - SAFE.r), y: SAFE.t + Math.random() * (H - SAFE.t - SAFE.b),
+        a: Math.random() * 6.28, turn: 0, v: 22 + Math.random() * 16, vv: 22, kind: k % 3, ph: Math.random() * 99, vis: first ? 1 : 0, lost: false, dead: false });
+    }
+  },
+  init() { this.syncFish(true); },
+  onResize() { this.fish.length = 0; this.syncFish(true); },
+  onSettings() { this.syncFish(false); },
+  step(dt, t) {
+    const x0 = SAFE.l + 40, x1 = W - SAFE.r - 40, y0 = SAFE.t + 40, y1 = H - SAFE.b - 40;
+    const C = window.SCAPE_CURSOR, am = C && C.amt ? C.amt() : 1, curOn = !!(C && C.seen && C.on('life'));
+    const curSp = curOn ? Math.hypot(C.vx, C.vy) : 0;
+    for (const f of this.fish) {
+      // 淡入淡出：新增 / 被图标挤到陆地上的鱼先淡出，再到空水面淡入
+      const want = !f.dead && !f.lost;
+      f.vis = Math.max(0, Math.min(1, f.vis + (want ? 0.5 : -1.6) * dt));
+      if (f.lost && f.vis <= 0) {
+        for (let k = 0; k < 40; k++) {
+          f.x = x0 + Math.random() * (x1 - x0); f.y = y0 + Math.random() * (y1 - y0);
+          if (!FB || curS(f.x, f.y) > 100) break;
+        }
+        f.a = Math.random() * 6.28; f.turn = 0; f.lost = false;
+      }
+      // 慢慢游、偶尔拐弯；靠近画面边缘就掉头
+      f.turn += (vnoise(t * 0.25 + f.ph, f.ph, 5) - 0.5) * dt * 3 - f.turn * dt * 0.8;
+      let a = f.a + f.turn * dt;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      if (f.x < x0 || f.x > x1 || f.y < y0 || f.y > y1) {
+        const want2 = Math.atan2(cy - f.y, cx - f.x);
+        a += Math.atan2(Math.sin(want2 - a), Math.cos(want2 - a)) * Math.min(1, dt * 1.5);
+      }
+      // 前方是图标陆地就往空的一侧慢慢拐
+      if (FB) {
+        const lk = 60;
+        if (curS(f.x + Math.cos(a) * lk, f.y + Math.sin(a) * lk) < 30) {
+          const sl = curS(f.x + Math.cos(a - 0.7) * lk, f.y + Math.sin(a - 0.7) * lk);
+          const sr = curS(f.x + Math.cos(a + 0.7) * lk, f.y + Math.sin(a + 0.7) * lk);
+          a += (sr > sl ? 1 : -1) * 1.6 * dt;
+        }
+        if (!f.lost && f.vis > 0 && curS(f.x, f.y) < 0) f.lost = true;
+      }
+      // 光标：快速掠过附近时锦鲤受惊窜开；光标停下来后它们好奇地慢慢游近
+      let boost = 0;
+      if (curOn) {
+        const cx = (C.x + C.vx * 0.05) - f.x, cy = (C.y + C.vy * 0.05) - f.y, cd = Math.hypot(cx, cy);
+        if (cd < 230 && curSp > 250) {
+          const k = (1 - cd / 230) * Math.min(1, curSp / 900), away = Math.atan2(-cy, -cx);
+          a += Math.atan2(Math.sin(away - a), Math.cos(away - a)) * Math.min(1, dt * 4 * am * k);
+          boost = k * 2.2 * am;
+        } else if (C.k('life') < 0.2 && cd < 340 && cd > 70) {
+          a += Math.atan2(Math.sin(Math.atan2(cy, cx) - a), Math.cos(Math.atan2(cy, cx) - a)) * Math.min(1, dt * 0.6);
+        }
+      }
+      f.boost = (f.boost || 0) + (boost - (f.boost || 0)) * Math.min(1, dt * (boost > (f.boost || 0) ? 7 : 1.2));
+      f.a = a;
+      const vt = f.v * (0.75 + 0.5 * vnoise(t * 0.3, f.ph, 9)) * (1 + f.boost);
+      f.vv += (vt - f.vv) * Math.min(1, dt * 1.5);
+      f.x += Math.cos(a) * f.vv * dt; f.y += Math.sin(a) * f.vv * dt;
+    }
+    // 锦鲤互相让开：靠得太近就各自朝外偏一点
+    for (let i = 0; i < this.fish.length; i++) for (let j = i + 1; j < this.fish.length; j++) {
+      const a = this.fish[i], b = this.fish[j];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d < 46 && d > 0.01) {
+        const k = (46 - d) / 46, ab = Math.atan2(dy, dx), ba = ab + Math.PI;
+        a.a -= Math.atan2(Math.sin(ab - a.a), Math.cos(ab - a.a)) * k * dt * 1.4;
+        b.a -= Math.atan2(Math.sin(ba - b.a), Math.cos(ba - b.a)) * k * dt * 1.4;
+      }
+    }
+    while (this.fish.length && this.fish[this.fish.length - 1].dead && this.fish[this.fish.length - 1].vis <= 0) this.fish.pop();
+    this.objects = this.fish.map(f => [f.x, f.y, f.a, f.kind + Math.min(f.vis, 1) * 0.99]);
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deskland Preview</title>
+<title>Deskland</title>
 <!--
   Deskland 设置窗口
   - 由桌面宿主（host/Deskland.exe）在 WebView2 里打开；单独用浏览器打开时使用模拟数据，方便调界面
@@ -179,6 +179,19 @@
   .opts button { flex: 1; min-width: 0; padding: 6px 3px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
   .opts button:hover { background: var(--accent-soft); }
   .opts button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .opts button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opts.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; padding: 4px; }
+  .opts.many button { padding: 8px 8px; font-size: 11.5px; }
+  .city { position: relative; margin: 8px 0 2px; }
+  .city input { width: 100%; box-sizing: border-box; padding: 9px 12px 9px 32px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; background: var(--panel-2); color: inherit; font: inherit; font-size: 12px; outline: none; }
+  .city input:focus { border-color: var(--accent); }
+  .city .glass { position: absolute; left: 11px; top: 50%; width: 13px; height: 13px; transform: translateY(-50%); opacity: .55; pointer-events: none; }
+  .city-results { margin-top: 4px; border-radius: 10px; overflow: hidden; background: var(--panel-2); }
+  .city-results:empty { display: none; }
+  .city-results button { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  .city-results button:hover, .city-results button:focus-visible { background: var(--accent-soft); }
+  .city-results button small { opacity: .6; margin-left: 6px; }
+  .city-results .msg { padding: 8px 12px; font-size: 11.5px; opacity: .65; }
   .track { position: relative; }
   input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 2px 0 0; background: transparent; cursor: pointer; }
   input[type=range]:focus { outline: none; }
@@ -274,7 +287,7 @@
 <body>
 <header class="top">
   <div class="top-left">
-    <div class="brand">Deskland Preview</div>
+    <div class="brand">Deskland</div>
     <div class="section-title" data-i18n="themes">主题</div>
   </div>
   <div class="top-right">
@@ -299,6 +312,7 @@
       <div class="update-copy"><b data-i18n="updateAvailable">有更新可用</b><p id="updateVersion"></p></div>
       <button class="ghost-btn update-action" id="updateProgram" data-i18n="updateProgram">立即更新</button>
     </div>
+    <div class="warn" id="permWarn" hidden role="alert"><p><b data-i18n="permTitle">允许 Deskland 读取图标位置</b><br><span id="permWarnText"></span></p><button id="permOpen" data-i18n="permOpen">打开系统设置</button></div>
     <div class="warn" id="autostartWarn" hidden role="alert"><p><b data-i18n="autostartBlocked">开机自动启动可能被拦截了</b><br><span id="autostartWarnText"></span></p><button id="autostartWarnOk" data-i18n="gotIt">知道了</button></div>
     <div class="theme-list" id="themes"></div>
   </section>
@@ -383,6 +397,7 @@
 'use strict';
 const host = window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+const OS = window.__desklandOS === 'mac' ? 'mac' : 'win';   // macOS 宿主在页面加载前注入 __desklandOS；文字有 xxxMac 版本时优先用
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
   langSetting: 'auto', langSys: 'zh-CN', autostartWarn: false, autostartSw: '',
@@ -399,7 +414,7 @@ const loadLang = code => I18N[code] ? Promise.resolve() :
   fetch('i18n/' + code + '.json').then(r => r.json()).then(j => { I18N[code] = j; }).catch(() => { I18N[code] = {}; });
 // 一句界面文字：当前语言 → 英文 → 简体中文；{名字} 换成 vars 里的值
 function t(key, vars) {
-  const pick = c => I18N[c] && I18N[c].ui && I18N[c].ui[key];
+  const pick = c => I18N[c] && I18N[c].ui && ((OS === 'mac' && I18N[c].ui[key + 'Mac']) || I18N[c].ui[key]);
   let str = pick(lang) ?? pick('en') ?? pick('zh-CN') ?? key;
   if (vars) str = str.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return str;
@@ -463,7 +478,7 @@ async function setLang(code) {
 // 换了语言：界面上的字都重新填一遍（预览不用重新加载）
 function rerenderTexts() {
   if (!state.screen) return;
-  renderHead(); renderThemes(); renderControls(); updateFoot(); shareBusy(shareState); showAutostartWarn(); showUpdate(); updatePurchaseText();
+  renderHead(); renderThemes(); renderControls(); updateFoot(); shareBusy(shareState); showAutostartWarn(); showPermWarn(); showUpdate(); updatePurchaseText();
 }
 $('lang').addEventListener('change', e => {
   state.langSetting = e.target.value;
@@ -481,6 +496,7 @@ function defaultsOf(theme) {
 }
 function valuesOf(theme) { return Object.assign(defaultsOf(theme), state.params[theme.id] || {}); }
 function fmt(p, v) {
+  if (p.type === 'city') return String(v || '').split(',')[0];
   if (p.options) return p.options[v] || '';
   if (p.format === 'times') return '×' + v.toFixed(2);
   if (p.format === 'percent') return Math.round(v * 100) + '%';
@@ -551,7 +567,8 @@ function renderControls() {
               <button class="undo" data-reset="${p.key}" title="${t('resetOne', { v: fmt(p, p.default) })}" aria-label="${t('resetOneAria', { label: p.label })}">↺</button>
               <span class="value" id="v-${p.key}">${fmt(p, vals[p.key])}</span>
             </span></div>
-          ${p.options ? `<div class="opts" data-key="${p.key}" role="radiogroup" aria-label="${p.label}">${p.options.map((o, i) =>
+          ${p.type === 'city' ? `<div class="city" data-key="${p.key}"><svg class="glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" autocomplete="off" spellcheck="false" placeholder="${t('citySearch')}" aria-label="${p.label}"><div class="city-results" role="listbox"></div></div>` :
+          p.options ? `<div class="opts${p.options.length > 3 ? ' many' : ''}" data-key="${p.key}" role="radiogroup" aria-label="${p.label}">${p.options.map((o, i) =>
             `<button data-opt="${i}" class="${vals[p.key] === i ? 'on' : ''}" role="radio" aria-checked="${vals[p.key] === i}">${o}</button>`).join('')}</div>` : `
           <div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
             <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}">
@@ -572,7 +589,15 @@ function setParam(key, v) {
     $('adaptive').checked = v === 1;
   } else {
     const p = paramOf(key);
-    if (p.options) {
+    if (!p) {                                            // 隐藏参数（城市的经纬度）：只保存、转发，不画控件
+      (state.params[state.theme] = state.params[state.theme] || {})[key] = v;
+      pending[key] = v;
+      if (!scheduled) { scheduled = true; setTimeout(flush, 30); }
+      return;
+    }
+    if (p.type === 'city') {
+      // 只更新右边显示的名字
+    } else if (p.options) {
       document.querySelectorAll(`.opts[data-key="${key}"] button`).forEach(b => { const on = +b.dataset.opt === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     } else {
       const inp = document.querySelector(`input[data-key="${key}"]`);
@@ -594,6 +619,33 @@ $('controls').addEventListener('click', e => {
   if (b) setParam(b.dataset.reset, paramOf(b.dataset.reset).default);
   const o = e.target.closest('[data-opt]');
   if (o) setParam(o.closest('.opts').dataset.key, +o.dataset.opt);
+});
+let cityT = 0, cityQ = '';
+$('controls').addEventListener('input', e => {
+  const box = e.target.closest('.city');
+  if (!box) return;
+  const q = e.target.value.trim(), res = box.querySelector('.city-results');
+  clearTimeout(cityT);
+  if (q.length < 2) { res.innerHTML = ''; return; }
+  cityT = setTimeout(() => {
+    cityQ = q;
+    fetch(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=${encodeURIComponent(q)}`)
+      .then(r => r.json()).then(j => {
+        if (cityQ !== q) return;
+        const list = (j.results || []);
+        res.innerHTML = list.length ? list.map(c => {
+          const name = [c.name, c.admin1, c.country].filter(Boolean).join(', ');
+          return `<button type="button" role="option" data-city="${encodeURIComponent(JSON.stringify({ n: name, lat: c.latitude, lon: c.longitude }))}">${c.name}<small>${[c.admin1, c.country].filter(Boolean).join(', ')}</small></button>`;
+        }).join('') : `<div class="msg">${t('cityNone')}</div>`;
+      }).catch(() => { res.innerHTML = `<div class="msg">${t('cityOffline')}</div>`; });
+  }, 280);
+});
+$('controls').addEventListener('click', e => {
+  const b = e.target.closest('[data-city]');
+  if (!b) return;
+  const c = JSON.parse(decodeURIComponent(b.dataset.city)), box = b.closest('.city');
+  setParam('lat', +(+c.lat).toFixed(3)); setParam('lon', +(+c.lon).toFixed(3)); setParam(box.dataset.key, c.n);
+  box.querySelector('input').value = ''; box.querySelector('.city-results').innerHTML = '';
 });
 $('controls').addEventListener('dblclick', e => {
   const inp = e.target.closest('.track') && e.target.closest('.track').querySelector('input');
@@ -619,6 +671,13 @@ $('autostart').addEventListener('change', e => send({ t: 'autostart', v: e.targe
 $('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // 开机自启被拦的提醒：宿主只给安全软件的名字，句子按界面语言拼
+// macOS：读取图标位置需要的权限（宿主发 perm {need: 'accessibility' | 'automation' | ''}）
+function showPermWarn() {
+  const need = state.permNeed || '';
+  $('permWarnText').textContent = need === 'automation' ? t('permAutomation') : need ? t('permAccessibility') : '';
+  $('permWarn').hidden = !need;
+}
+$('permOpen').addEventListener('click', () => send({ t: 'openPermission', need: state.permNeed }));
 function showAutostartWarn() {
   $('autostartWarnText').textContent = state.autostartSw ? t('autostartWarnSw', { sw: state.autostartSw }) : t('autostartWarnGeneric');
   $('autostartWarn').hidden = !state.autostartWarn;
@@ -699,7 +758,8 @@ function showTheme() {
   renderControls();
   updateFoot();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1';
+  const safe = state.screen && Array.isArray(state.screen.safe) && state.screen.safe.length === 4 ? '&safe=' + state.screen.safe.join(',') : '';
+  frame.src = themeById(state.theme).page + '?preview=1' + safe;   // 菜单栏 / 程序坞（macOS）占用的边和桌面一致
 }
 
 /* ---------- 分享：宿主让壁纸页面画一张图 / 录一段动画（示例图标、名字是色块），保存、复制到剪贴板，再把预览发回来 ---------- */
@@ -794,8 +854,10 @@ function onHost(m) {
       state.autostartWarn = !!m.autostartWarn;
       state.autostartSw = m.autostartSw || '';
       showAutostartWarn();
+      showPermWarn();
       showUpdate();
       showTheme();
+      shareBusy(shareState);                                 // 分享按钮文字按界面语言填（原来首次打开时一直是 HTML 里的中文）
       document.documentElement.classList.add('ready');
     });
   } else if (m.t === 'themeChanged') {
@@ -818,6 +880,12 @@ function onHost(m) {
     state.icons = m;
     toPreview(m);
     updateFoot();
+  } else if (m.t === 'screen') {                             // macOS：分辨率、菜单栏或程序坞变了，预览跟着换
+    state.screen = m.screen;
+    if (state.registry) showTheme();
+  } else if (m.t === 'perm') {
+    state.permNeed = m.need || '';
+    showPermWarn();
   } else if (m.t === 'autostart') {
     $('autostart').checked = !!m.v;
   } else if (m.t === 'recProgress') {

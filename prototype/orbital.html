@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Orbital Station</title>
+<!-- 轨道空间站（自制）：从正上方俯视。图标是增压舱（隔热毯、接缝、扶手、小窗），相邻舱之间有对接环；
+     舱群之间用开放式桁架连接，桁架上有散热板和会跟踪太阳的太阳翼；货运飞船对接并带 RCS 喷气，宇航员沿桁架出舱作业（系绳），
+     机械臂缓慢换姿势并伸向对接中的飞船；脚下是缓缓移动的地球（海陆、云旋、晨昏线、夜里的城市灯火和雷暴闪光）。
+     交互：机械臂迎向飞船，宇航员头灯照亮附近舱体，RCS 喷气在舱面反光，所有太阳翼同向倾转。 -->
+</head>
+<body>
+<script>
+(function () {
+const GLSL = `
+#define ARR uP[0]
+#define ERT uP[1]
+#define LGT uP[2]
+#define NK ss(0.05, 0.95, uNight)
+
+const vec2 SD = vec2(-0.62, -0.78);               // 朝向太阳（屏幕方向，左上）
+const vec3 L3 = vec3(-0.46, -0.58, 0.67);
+const vec2 CELL = vec2(76.0, 100.0);
+const float PI = 3.14159265;
+const vec2 VG = vec2(-4.6, 2.7);                   // 地面漂移 px/s
+const vec2 VC = vec2(-6.6, 3.9);                   // 云更快（视差）
+const vec2 NP[6] = vec2[6](vec2(10.0, 6.6), vec2(10.0, -6.6), vec2(-9.0, 6.6), vec2(-9.0, -6.6), vec2(21.0, 2.4), vec2(21.0, -2.4));
+const vec2 ND[6] = vec2[6](vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(0.0, 1.0), vec2(0.0, -1.0), vec2(0.9, 0.45), vec2(0.9, -0.45));
+
+vec2 org() { return vec2(uSafe.w + 4.0, uSafe.x + 6.0); }
+float aw() { return 0.8 / uScale; }
+float sdBox(vec2 p, vec2 h) { vec2 d = abs(p) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+vec2 dir2(float a) { return vec2(cos(a), sin(a)); }
+float tri(float x) { return abs(fract(x) * 2.0 - 1.0); }
+float gline(float x, float per) { float m = mod(x, per); return ss(0.7, 0.15, min(m, per - m)); }
+vec4 over4(vec4 u, vec3 c, float a) {
+  float ra = a + u.a * (1.0 - a);
+  vec3 rc = (c * a + u.rgb * u.a * (1.0 - a)) / max(ra, 1e-4);
+  return vec4(rc, ra);
+}
+// 夜里：移动物体进入地影，被泛光灯照亮
+vec3 mg(vec3 c) {
+  float nk = NK;
+  return c * mix(vec3(1.0), vec3(0.22, 0.25, 0.38), nk) + c * vec3(1.0, 0.92, 0.78) * 0.5 * LGT * nk;
+}
+
+// ---------- 舱格 ----------
+struct Cell { vec2 cc; vec2 lp; float h; bool horiz; };
+Cell cellOf(vec2 p) {
+  vec2 lc = (p - org()) / CELL;
+  Cell c; c.cc = floor(lc); c.lp = (lc - c.cc) * CELL;
+  c.h = hash2(c.cc + 11.0); c.horiz = hash2(c.cc + 3.0) < 0.75;
+  return c;
+}
+bool hasDish(Cell c) { return c.horiz && hash2(c.cc + 31.0) > 0.78; }
+float winSDF(Cell c) {
+  if (!c.horiz || hasDish(c)) return 9.0;
+  float best = 9.0;
+  for (int i = 0; i < 3; i++) {
+    float k = 0.22 + 0.28 * float(i);
+    if (hash2(c.cc + float(i) * 5.3 + 1.7) < 0.35) continue;
+    best = min(best, length(c.lp - vec2(CELL.x * k, 87.0)) - 3.0);
+  }
+  return best;
+}
+float labMask(vec2 p) {
+  float lz = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 w = uObj[20 + i];
+    if (w.z < 1.0) continue;
+    lz = max(lz, ss(24.0, 15.0, sdBox(p - (w.xy + 0.5 * w.zw), 0.5 * w.zw)));
+  }
+  return lz;
+}
+
+// ---------- 桁架 / 散热板（静态）----------
+vec4 trussLayer(vec2 p, vec4 acc, float shade) {
+  float aa = aw();
+  for (int i = 0; i < 10; i++) {
+    vec4 a = uObj[2 * i], m = uObj[2 * i + 1];
+    if (m.x < 0.01) continue;
+    vec2 d = a.zw - a.xy; float L = length(d);
+    if (L < 6.0) continue;
+    vec2 t = d / L, nr = vec2(-t.y, t.x), q = p - a.xy;
+    float u = dot(q, t), v = dot(q, nr);
+    if (u < -14.0 || u > L + 14.0 || abs(v) > 60.0) continue;
+    // 散热板
+    if (m.z > 0.05 && L > 120.0) {
+      for (int k = 0; k < 2; k++) {
+        float uc = L * (k == 0 ? 0.24 : 0.76);
+        float sg = (((i + k) & 1) == 0) ? 1.0 : -1.0;
+        float Lr = 44.0 * m.z;
+        float pu = u - uc, pv = v * sg - (9.0 + Lr * 0.5);
+        float sdr = sdBox(vec2(pu, pv), vec2(11.0, Lr * 0.5));
+        float cov = ss(aa, -aa, sdr) * m.x;
+        if (cov > 0.002) {
+          vec3 pc = vec3(0.95, 0.96, 0.98) * (0.92 + 0.08 * ss(-Lr * 0.5, Lr * 0.5, pv));
+          float ln = max(gline(pu + 11.0, 5.5), gline(pv, 7.3));
+          pc *= 1.0 - 0.17 * ln;
+          pc = mix(pc, vec3(0.55, 0.58, 0.66), ss(1.6, 0.8, -sdr));
+          pc *= 1.0 - 0.5 * shade;
+          acc = over4(acc, pc, cov);
+        }
+        float sp = sdBox(vec2(pu, v * sg - 7.5), vec2(1.3, 2.6));
+        acc = over4(acc, vec3(0.72, 0.75, 0.82) * (1.0 - 0.5 * shade), ss(aa, -aa, sp) * m.x);
+      }
+    }
+    // 桁架本体
+    float hv = 8.5, av = abs(v);
+    float inside = ss(hv + 0.8, hv - 0.4, av);
+    float rail = ss(2.0 + aa, 2.0 - aa, abs(av - hv));
+    float zz = hv * (1.0 - 2.0 * tri(u / 34.0));
+    float diag = ss(1.5, 0.4, abs(v - zz) * 0.72) * inside;
+    float bm = mod(u, 17.0);
+    float bar = ss(0.9, 0.2, min(bm, 17.0 - bm)) * inside * 0.8;
+    float endf = ss(-1.0, 0.6, u) * ss(L + 1.0, L - 0.6, u);
+    float under = ss(hv, hv - 2.0, av) * 0.30;
+    float cov = max(max(rail, max(diag, bar)), under) * endf * m.x;
+    if (cov > 0.002) {
+      float sl = 0.5 + 0.5 * dot(nr * (v > 0.0 ? 1.0 : -1.0), SD);
+      vec3 railC = vec3(0.92, 0.94, 0.98) * (0.65 + 0.35 * sl);
+      vec3 diagC = vec3(0.50, 0.54, 0.66) * (0.75 + 0.25 * sl);
+      float wr = rail / (rail + max(diag, bar) + 1e-3);
+      vec3 tc = mix(vec3(0.05, 0.07, 0.13), mix(diagC, railC, wr), clamp((cov - under * 0.5) / max(cov, 1e-3) * 1.6, 0.0, 1.0)) * (1.0 - 0.45 * shade);
+      acc = over4(acc, tc, cov);
+    }
+    // 端部节点
+    float nd = min(sdBox(vec2(u, v), vec2(9.0)), sdBox(vec2(u - L, v), vec2(9.0)));
+    float ncov = ss(aa, -aa, nd) * m.x;
+    if (ncov > 0.002) {
+      float inn = min(sdBox(vec2(u, v), vec2(5.5)), sdBox(vec2(u - L, v), vec2(5.5)));
+      vec3 nc = mix(vec3(0.86, 0.88, 0.93), vec3(0.50, 0.54, 0.62), ss(0.6, -0.4, inn)) * (1.0 - 0.45 * shade);
+      acc = over4(acc, nc, ncov);
+    }
+  }
+  return acc;
+}
+
+// ---------- 舱体形状：JS 按图标排成一排排直舱 + 竖向连接节点（uObj[33..46]，数量在 uObj[47].x）；没有时退回到场 ----------
+float hullSd(vec2 p) {
+  int n = int(uObj[47].x + 0.5);
+  if (n == 0) return field(p);
+  float d = 1e5;
+  for (int i = 0; i < 14; i++) {
+    if (i >= n) break;
+    vec4 b = uObj[33 + i];
+    float r = min(min(b.z, b.w), 14.0);
+    d = min(d, sdBox(p - b.xy, b.zw - r) - r);
+  }
+  return d;
+}
+// ---------- 舱体（静态）----------
+vec4 hullLayer(vec2 p, float f, vec4 acc) {
+  float aa = aw();
+  float cov = ss(0.9, -0.9, f);
+  if (cov < 0.002) return acc;
+  float e = 2.0;
+  vec2 gr = vec2(hullSd(p + vec2(e, 0.0)) - hullSd(p - vec2(e, 0.0)), hullSd(p + vec2(0.0, e)) - hullSd(p - vec2(0.0, e)));
+  vec2 n2 = gr / max(length(gr), 1e-4);
+  float dep = -f;
+  float rim = ss(9.0, 0.0, dep);
+  // 圆柱截面：用到舱体边缘的距离做法线，整个舱像一根圆管，两端自然是圆头
+  float R = 27.0;
+  float t1 = clamp(1.0 - dep / R, 0.0, 1.0);
+  vec3 nn = normalize(vec3(n2 * t1 * 0.97, sqrt(max(1.0 - t1 * t1 * 0.94, 0.02))));
+  float ndlE = dot(nn, L3);
+  Cell c = cellOf(p);
+  float Lc = c.horiz ? CELL.y : CELL.x, La = c.horiz ? CELL.x : CELL.y;
+  float cb = (c.horiz ? c.lp.y : c.lp.x) - Lc * 0.5;
+  float ax = c.horiz ? c.lp.x : c.lp.y;
+  float spec = pow(clamp(dot(reflect(-L3, nn), vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 9.0);
+  float shade = 0.34 + 0.72 * max(ndlE, -0.1) + 0.28 * spec;
+  float lz = labMask(p);
+
+  vec3 alb = vec3(0.92, 0.935, 0.96);                                      // 统一的白色隔热毯：不再按格子换色（之前像一块块砖）
+  // 隔热毯：沿管身方向的错位软鼓矩形（约 30x22px），对比度很低
+  vec2 qa = vec2(ax / 30.0, cb / 22.0);
+  qa.x += 0.5 * floor(qa.y);
+  vec2 qf = fract(qa);
+  float qe = min(min(qf.x, 1.0 - qf.x) * 30.0, min(qf.y, 1.0 - qf.y) * 22.0);
+  float quilt = ss(0.0, 9.0, qe);                                          // 很软的鼓包，缝线几乎看不出
+  alb *= 0.985 + 0.015 * quilt + (N(p, 220.0).b - 0.5) * 0.035;
+  vec3 col = alb * clamp(shade, 0.22, 1.2);
+
+  float keep = 1.0 - lz;
+  // 环形框架：世界连续坐标，每 64px 一个候选位置，只留一部分
+  float coord = c.horiz ? p.x : p.y;
+  float ridx = floor((coord + 32.0) / 64.0);
+  float rd = abs(mod(coord + 32.0, 64.0) - 32.0);
+  float ringOn = step(0.5, hash2(vec2(ridx, floor((c.horiz ? p.y : p.x) / (c.horiz ? 100.0 : 76.0)) + (c.horiz ? 0.0 : 50.0))));
+  float ringM = ss(2.4, 1.4, rd) * ringOn;
+  col = mix(col, mix(vec3(0.66, 0.69, 0.76), vec3(0.88, 0.74, 0.36), 0.35) * clamp(shade + 0.05, 0.3, 1.1), ringM * 0.65 * keep);
+  // 扶手：两条细金线沿管身
+  float hr = ss(0.9, 0.2, abs(abs(cb) - Lc * 0.30) - 0.4);
+  col = mix(col, vec3(0.90, 0.76, 0.38) * clamp(shade + 0.15, 0.4, 1.1), hr * 0.55 * keep * ss(1.0, 6.0, dep));
+  // 圆形小窗
+  float ws = winSDF(c);
+  if (ws < 3.0) {
+    float glass = ss(0.6, -0.6, ws), frame = ss(1.9, 0.5, ws);
+    col = mix(col, vec3(0.78, 0.66, 0.34) * 0.8, frame * (1.0 - glass) * keep);
+    vec3 gc = vec3(0.03, 0.06, 0.13) + vec3(0.09, 0.13, 0.20) * clamp(0.5 - 0.5 * (c.lp.x - CELL.x * 0.5) / CELL.x + 0.2, 0.0, 1.0);
+    col = mix(col, gc, glass * keep);
+  }
+  // 天线底座 / 实验箱
+  if (hasDish(c)) {
+    float pl = length(c.lp - vec2(CELL.x * 0.5, 88.0));
+    col = mix(col, vec3(0.60, 0.63, 0.70) * clamp(shade, 0.4, 1.1), ss(aa, -aa, pl - 8.0) * keep);
+  } else if (c.horiz && c.h > 0.55) {
+    vec2 bq = c.lp - vec2(CELL.x * (0.25 + 0.4 * c.h), 90.0);
+    float bs = sdBox(bq, vec2(7.0, 3.6));
+    vec3 bc2 = mix(vec3(0.70, 0.73, 0.80), vec3(0.88, 0.74, 0.36), ss(0.9, 0.2, abs(bs + 1.0)) * 0.7);
+    col = mix(col, bc2 * clamp(shade + 0.1, 0.4, 1.1), ss(aa, -aa, bs) * keep);
+  }
+  // 小组件：实验舱（同样的圆管质感 + 大观察窗）
+  for (int i = 0; i < 4; i++) {
+    vec4 w = uObj[20 + i];
+    if (w.z < 1.0) continue;
+    vec2 ch = 0.5 * w.zw, lq = p - (w.xy + ch);
+    float lbd = sdBox(lq, ch);
+    float z = ss(24.0, 15.0, lbd);
+    if (z < 0.002) continue;
+    vec2 wq = lq - vec2(0.0, ch.y + 14.0);
+    float wr = length(wq);
+    float cup = ss(aa, -aa, wr - 10.0);
+    vec3 lc = col;
+    lc = mix(lc, vec3(0.82, 0.70, 0.36) * clamp(shade + 0.1, 0.4, 1.1), ss(1.4, 0.4, wr - 9.6) * (1.0 - ss(0.4, -0.4, wr - 7.6)));
+    vec3 gc = mix(vec3(0.03, 0.06, 0.14), vec3(0.22, 0.32, 0.50), clamp(0.5 - 0.5 * dot(wq / 7.6, SD) , 0.0, 1.0) * 0.6);
+    gc = mix(gc, vec3(0.5, 0.6, 0.8), ss(1.2, 0.0, abs(abs(wq.x) - 0.0) ) * 0.0 + ss(0.7, 0.1, abs(length(wq) - 4.2)) * 0.15);
+    lc = mix(lc, gc, ss(0.5, -0.5, wr - 7.6));
+    z = ss(aa, -aa, wr - 10.2) * step(0.0, 1.0);
+    col = mix(col, lc, z);
+  }
+  // 外缘暗线 + 柔和边缘光
+  col = mix(col, col * 0.78, ss(1.2, 0.0, dep) * 0.7);
+  float sunFace = clamp(dot(n2, SD) * 0.5 + 0.5, 0.0, 1.0);
+  col += vec3(0.72, 0.86, 1.0) * ss(4.0, 1.2, dep) * (1.0 - ss(1.4, 0.0, dep)) * 0.35 * (0.35 + 0.65 * sunFace);
+  return over4(acc, col, cov);
+}
+
+vec4 scene(vec2 p) {
+  vec4 acc = vec4(0.0);
+  float fs = hullSd(p + SD * 16.0);
+  acc = trussLayer(p, acc, ss(2.0, -10.0, fs));
+  acc = hullLayer(p, hullSd(p), acc);
+  return acc;
+}
+
+// ---------- 地球 ----------
+float cloudD(vec2 q) {
+  float n = N(q, 950.0).a * 0.5 + N(q * 1.73 + 41.0, 950.0).b * 0.3 + N(q * 3.1 + 7.0, 950.0).g * 0.2;
+  float lo = mix(0.60, 0.40, ERT);
+  return ss(lo, lo + 0.2, n);
+}
+vec3 cityLights(vec2 g, float pop) {
+  vec2 wg = g + (N(g, 140.0).rg - 0.5) * 16.0;
+  vec2 gp = wg / 5.5, c = floor(gp), f = gp - c;
+  float h = hash2(c + 0.5);
+  float on = ss(pop * 0.8 + 0.02, pop * 0.8 - 0.1, h);
+  vec2 o = 0.35 + 0.3 * vec2(hash2(c + 7.7), hash2(c + 13.1));
+  float s = on * ss(1.5, 0.1, length(f - o) * 5.5) * (0.45 + 0.55 * hash2(c + 21.0));
+  vec2 gp2 = wg / 30.0, c2 = floor(gp2), f2 = gp2 - c2;
+  float h2 = hash2(c2 + 3.3);
+  float on2 = ss(pop * 0.45 + 0.02, pop * 0.45 - 0.08, h2);
+  vec2 o2 = 0.35 + 0.3 * vec2(hash2(c2 + 4.4), hash2(c2 + 9.9));
+  float d2 = length(f2 - o2) * 30.0;
+  s += on2 * (ss(3.0, 0.5, d2) * 0.9 + exp(-d2 * d2 / 18.0) * 0.45);
+  return vec3(1.0, 0.76, 0.42) * s;
+}
+float lightning(vec2 p) {
+  float e = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float per = 5.3 + 3.1 * float(i);
+    float ts = uTime / per + float(i) * 0.37;
+    float k = floor(ts), ph = fract(ts) * per;
+    if (hash2(vec2(k, 17.0 + float(i))) < 0.45 || ph > 0.8) continue;
+    vec2 c = vec2(hash2(vec2(k, 3.0 + float(i))), hash2(vec2(k, 9.0 + float(i)))) * uRes;
+    float env = ss(0.0, 0.04, ph) * exp(-ph * 5.5) * (0.6 + 0.4 * sin(ph * 58.0));
+    float p2 = ph - 0.22;
+    if (p2 > 0.0) env += 0.7 * ss(0.0, 0.04, p2) * exp(-p2 * 7.0);
+    vec2 dd = p - c;
+    e += env * exp(-dot(dd, dd) / (2.0 * 70.0 * 70.0));
+  }
+  return e;
+}
+vec3 earth(vec2 p) {
+  float sc = max(uRes.x, uRes.y);
+  vec2 d = (p - uRes * 0.5) / sc;
+  float perp = dot(d, vec2(0.78, -0.62));
+  float q = dot(d, SD) - perp * perp * 0.35;
+  float T = mix(-0.50, 0.46, uNight);              // 晨昏线位置随 night 参数移动
+  float lit = ss(T - 0.07, T + 0.10, q);
+  float tx = (q - T - 0.01) / 0.075;
+  float tw = exp(-tx * tx);
+
+  // 云：几个气旋 + 多层噪声；比地面快
+  vec2 cp = p - VC * uTime;
+  vec2 cell = floor(cp / 1700.0);
+  float on = step(0.45, hash2(cell + 5.0));
+  vec2 cc = (cell + 0.28 + 0.44 * vec2(hash2(cell + 1.0), hash2(cell + 2.0))) * 1700.0;
+  vec2 r = cp - cc;
+  float rr = dot(r, r) / (360.0 * 360.0);
+  float sg = hash2(cell + 9.0) < 0.5 ? -1.0 : 1.0;
+  // 气旋只在格子中心附近旋转，离中心 230~430px 时完全归零（中心离格边至少 476px），格子交界不会出现直线接缝
+  float win = ss(430.0, 230.0, length(r));
+  float core = on * exp(-rr * 0.7) * win;
+  vec2 cq = cc + rot(r, sg * on * exp(-rr) * win * (5.0 + 0.8 * sin(uTime * 0.05)));
+  float cd = clamp(cloudD(cq) + core * 0.35, 0.0, 1.0);
+  float cdS = clamp(cloudD(cq + SD * 14.0) + core * 0.35, 0.0, 1.0);
+  float shade = mix(clamp(0.80 - 1.1 * (cdS - cd), 0.0, 1.0), 1.0, 0.15);
+
+  // 地面
+  vec2 g = p - VG * uTime;
+  vec3 groundCol = vec3(0.0);
+  if (cd < 0.985) {
+    vec2 gw = g + (N(g, 820.0).rg - 0.5) * 70.0;
+    float c1 = N(gw, 2700.0).r * 0.55 + N(gw + 510.0, 1500.0).g * 0.30 + N(gw, 700.0).b * 0.15 + (N(gw, 260.0).a - 0.5) * 0.09;
+    float coast = ss(0.545, 0.562, c1);
+    float bio = N(g + 90.0, 1800.0).g * 0.6 + N(g, 750.0).a * 0.4;
+    vec3 land = mix(vec3(0.62, 0.50, 0.30), vec3(0.34, 0.40, 0.17), ss(0.32, 0.46, bio));
+    land = mix(land, vec3(0.08, 0.20, 0.09), ss(0.46, 0.62, bio));
+    land = mix(land, vec3(0.42, 0.38, 0.33), ss(0.62, 0.78, c1) * 0.7);
+    land = mix(land, vec3(0.92, 0.95, 0.98), ss(0.76, 0.86, c1) * 0.9);
+    land *= 0.9 + 0.2 * N(gw, 240.0).b;
+    vec3 ocean = mix(vec3(0.015, 0.07, 0.20), vec3(0.04, 0.30, 0.38), pow(ss(0.44, 0.545, c1), 2.0));
+    ocean *= 0.92 + 0.16 * N(g, 600.0).g;
+    vec3 dayG = mix(ocean, land, coast);
+    vec2 gq = (d - vec2(-0.22, -0.12)) / 0.16;
+    dayG += vec3(0.8, 0.9, 1.0) * exp(-dot(gq, gq)) * (1.0 - coast) * (0.25 + 0.5 * N(g, 180.0).r) * 0.6;
+    dayG *= mix(0.5, 1.0, ss(T, T + 0.6, q) * 0.35 + 0.65);
+    dayG *= 1.0 - 0.38 * cdS * (1.0 - cd);
+    vec3 nightG = mix(vec3(0.004, 0.010, 0.026), vec3(0.008, 0.012, 0.020), coast);
+    if (lit < 0.97) {
+      float pop = coast * ss(0.38, 0.62, N(g + 300.0, 1250.0).g * 0.7 + N(g, 520.0).r * 0.3) * ss(0.78, 0.58, c1);
+      nightG += cityLights(g, pop) * (1.0 - 0.8 * cd);
+    }
+    groundCol = mix(nightG, dayG, lit);
+  }
+  vec3 cDay = mix(vec3(0.60, 0.66, 0.78), vec3(0.98, 0.985, 1.0), shade);
+  vec3 cNight = vec3(0.030, 0.040, 0.065) * (0.7 + 0.5 * shade);
+  vec3 col = mix(groundCol, mix(cNight, cDay, lit), cd);
+  col += vec3(0.80, 0.36, 0.14) * tw * (0.10 + 0.45 * cd) * (lit * 0.6 + 0.4);
+  float fl = lightning(p);
+  col += vec3(0.68, 0.78, 1.0) * fl * (0.1 + 1.3 * cd) * (1.0 - 0.6 * lit);
+
+  // 大气：屏幕边缘泛蓝的薄雾
+  float de = min(min(p.x, uRes.x - p.x), min(p.y, uRes.y - p.y));
+  float hz = exp(-de / 120.0);
+  vec3 hzc = mix(vec3(0.015, 0.045, 0.10) + vec3(0.0, 0.05, 0.03) * 0.3, vec3(0.33, 0.56, 0.95), lit * 0.9 + 0.1);
+  hzc += vec3(0.8, 0.4, 0.2) * tw * 0.25;
+  col = mix(col, hzc, 0.06 + hz * 0.5);
+  col += hzc * hz * 0.15;
+  return col;
+}
+
+// ---------- 夜间调色 + 泛光灯 ----------
+vec3 gradeStation(vec3 c, vec2 p, float a) {
+  float nk = NK;
+  vec3 res = c * mix(vec3(1.06), vec3(0.20, 0.23, 0.36), nk);
+  if (nk > 0.01) {
+    vec2 base = floor(p / 62.0 - 0.5);
+    float pool = 0.0, dt = 0.0;
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+      vec2 cl = base + vec2(float(i), float(j));
+      if (hash2(cl + 1.3) > 0.72) continue;
+      vec2 lamp = (cl + 0.5 + (vec2(hash2(cl + 4.1), hash2(cl + 8.3)) - 0.5) * 0.5) * 62.0;
+      vec2 dd = p - lamp; float r2 = dot(dd, dd);
+      pool += exp(-r2 / 1500.0);
+      dt += exp(-r2 / 2.2);
+    }
+    vec3 fc = vec3(1.0, 0.92, 0.78);
+    res += c * fc * (0.06 + 0.85 * pool) * LGT * nk;
+    res += fc * dt * 1.2 * LGT * nk * ss(0.9, 1.0, a);
+  }
+  return res;
+}
+
+// ---------- 细节：窗灯、状态灯、小天线 ----------
+vec3 detailPass(vec2 p, vec3 col, float a) {
+  float inH = ss(0.9, 1.0, a);
+  if (inH < 0.01) return col;
+  float nk = NK;
+  Cell c = cellOf(p);
+  float lz = labMask(p);
+  float open = inH * (1.0 - lz);
+  float ws = winSDF(c);
+  if (ws < 2.0) {
+    float flick = 0.88 + 0.12 * sin(uTime * 0.8 + c.cc.x * 3.1 + c.cc.y * 1.7);
+    col = mix(col, vec3(1.0, 0.80, 0.50) * flick, ss(0.7, -0.5, ws) * nk * 0.95 * open);
+  }
+  for (int i = 0; i < 2; i++) {
+    vec2 lp = vec2(i == 0 ? 9.0 : 67.0, 93.0);
+    vec2 dd = c.lp - lp;
+    float r2 = dot(dd, dd);
+    if (r2 > 100.0) continue;
+    float hh = hash2(c.cc + vec2(4.0 + float(i), 7.0));
+    if (hh < 0.4) continue;
+    float f = ss(-6.0, -14.0, field(p - dd));
+    vec3 lc = hh < 0.62 ? vec3(0.25, 1.0, 0.5) : (hh < 0.85 ? vec3(1.0, 0.72, 0.25) : vec3(0.35, 0.65, 1.0));
+    float pulse = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(uTime * (0.9 + hh * 1.6) + hh * 40.0), 2.0);
+    col += lc * (exp(-r2 / 1.3) + exp(-r2 / 12.0) * 0.28) * pulse * f * (1.0 - lz) * (0.55 + 0.45 * nk);
+  }
+  if (hasDish(c)) {
+    vec2 rel = c.lp - vec2(CELL.x * 0.5, 88.0);
+    float dl = length(rel);
+    if (dl < 8.0) {
+      float ff = ss(-8.0, -16.0, field(p - rel)) * (1.0 - lz);
+      float an = uTime * 0.32 + c.h * 6.28;
+      vec2 u = dir2(an);
+      float bowl = ss(0.7, -0.5, dl - 6.4);
+      vec3 bc = mix(vec3(0.62, 0.65, 0.72), vec3(0.96, 0.97, 1.0), clamp(0.5 + 0.5 * dot(rel / 6.4, vec2(0.62, 0.78)), 0.0, 1.0));
+      bc = mix(bc, vec3(0.45, 0.48, 0.56), ss(0.8, 0.2, abs(dl - 6.0)) * 0.5);
+      float arm = ss(0.7, 0.1, segD(rel, vec2(0.0), u * 5.2) - 0.45);
+      float tip = ss(1.2, 0.3, length(rel - u * 5.2));
+      col = mix(col, mg(bc), bowl * ff);
+      col = mix(col, mg(vec3(0.25, 0.27, 0.32)), arm * 0.9 * bowl * ff);
+      col = mix(col, mg(vec3(0.95, 0.75, 0.3)), tip * bowl * ff);
+    }
+  }
+  return col;
+}
+
+// ---------- 太阳翼 ----------
+float wingCov(float u, float av, float w, float WL, float soft) {
+  return ss(w + soft, w - soft, abs(u)) * ss(WL + soft, WL - soft, av) * ss(9.0 - soft, 9.0 + soft, av);
+}
+vec3 navLight(vec2 p, vec2 c, vec3 lc, float ph, float per) {
+  vec2 dd = p - c; float r2 = dot(dd, dd);
+  if (r2 > 400.0) return vec3(0.0);
+  float b = pow(0.5 + 0.5 * sin(6.2832 * (uTime / per + ph)), 3.0);
+  return lc * (exp(-r2 / 1.8) * 1.1 + exp(-r2 / 40.0) * 0.30) * (0.12 + 0.88 * b);
+}
+vec3 wingsPass(vec2 p, vec3 col, float hullA) {
+  float aa = aw();
+  float thG = 1.2 * sin(uTime * 0.09);                // 所有太阳翼共用的主倾角
+  for (int i = 0; i < 10; i++) {
+    vec4 a = uObj[2 * i], m = uObj[2 * i + 1];
+    if (m.x < 0.3 || m.y < 0.03) continue;
+    vec2 d = a.zw - a.xy; float L = length(d);
+    if (L < 70.0) continue;
+    vec2 t = d / L, nr = vec2(-t.y, t.x);
+    for (int kk = 0; kk < 2; kk++) {
+    float sdw = m.w + float(kk) * 0.37;
+    if (kk == 1 && (L < 200.0 || abs(1.0 - 2.0 * m.w) < 0.2)) break;
+    vec2 mid = a.xy + t * L * (kk == 0 ? m.w : 1.0 - m.w);
+    float s = mix(0.6, 1.0, ARR) * m.y * m.x;
+    float WL = 132.0 * s, Wh = 21.0 * s;
+    float th = thG + 0.12 * sin(sdw * 40.0 + uTime * 0.2);   // 同向倾转，只有细微差别
+    float cth = cos(th);
+    vec2 q = p - mid;
+    float u = dot(q, t), v = dot(q, nr);
+    vec2 qs = q + SD * 11.0;
+    float us = dot(qs, t), vs = dot(qs, nr);
+    bool near = abs(u) < Wh + 20.0 && abs(v) < WL + 30.0;
+    bool nearS = abs(us) < Wh + 10.0 && abs(vs) < WL + 18.0;
+    if (!near && !nearS) continue;
+    float w = Wh * max(abs(cth), 0.1);
+    if (nearS && hullA > 0.01) {
+      float sh = wingCov(us, abs(vs), w, WL, 2.5);
+      col *= 1.0 - 0.5 * sh * hullA;
+    }
+    if (near) {
+      float ff = ss(-4.0, 12.0, field(p));
+      float av = abs(v);
+      float cov = wingCov(u, av, w, WL, aa) * ff;
+      if (cov > 0.002) {
+        float ndl = sin(th) * dot(L3.xy, t) + cth * L3.z;
+        float x = u / w;
+        float fx = (x * 0.5 + 0.5) * 6.0, fy = (av - 9.0) / 7.5;
+        float cx = fract(fx), cy = fract(fy);
+        float ex = min(cx, 1.0 - cx) * (2.0 * w / 6.0), ey = min(cy, 1.0 - cy) * 7.5;
+        float line = max(ss(0.8, 0.2, ex), ss(0.8, 0.2, ey));
+        float cid = hash2(floor(vec2(fx, fy)) + sdw * 10.0);
+        float spec = pow(clamp(abs(ndl) / 0.67, 0.0, 1.0), 8.0);
+        vec3 cc = mix(vec3(0.04, 0.05, 0.25), vec3(0.16, 0.10, 0.42), 0.35 + 0.4 * cid) * (0.7 + 0.5 * abs(ndl));
+        cc += vec3(0.30, 0.34, 0.70) * spec * 0.4;
+        cc = mix(cc, vec3(0.78, 0.64, 0.30) * (0.6 + 0.4 * abs(ndl)), line * 0.55);
+        float de = min(w - abs(u), WL - av);
+        cc = mix(cc, vec3(0.82, 0.70, 0.40), ss(2.2, 1.0, de));
+        float gpos = fract(uTime * 0.07 + sdw * 3.0);
+        float gt = exp(-pow((av - 9.0 - (WL - 9.0) * gpos) / 14.0, 2.0));
+        cc += vec3(1.0, 0.95, 0.8) * gt * ss(0.6, 0.95, abs(cth)) * 0.8;
+        cc = mix(cc, vec3(0.80, 0.82, 0.88), ss(aa, -aa, abs(u) - 1.2) * ss(WL + 3.0 + aa, WL + 3.0 - aa, av));
+        col = mix(col, mg(cc), cov);
+      }
+      float hub = ss(aa, -aa, sdBox(vec2(u, v), vec2(6.0, 9.5))) * ff;
+      col = mix(col, mg(vec3(0.86, 0.88, 0.93)), hub);
+      for (int k = 0; k < 2; k++) {
+        vec2 lp = mid + nr * (k == 0 ? 1.0 : -1.0) * (WL + 6.0);
+        vec3 lc = k == 0 ? vec3(0.25, 1.0, 0.45) : vec3(1.0, 0.2, 0.18);
+        col += navLight(p, lp, lc, sdw + float(k) * 0.31, 3.7) * m.y * (1.0 - hullA);
+      }
+    }
+  }
+  }
+  return col;
+}
+vec3 navPass(vec2 p, float hullA) {
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    vec4 a = uObj[2 * i], m = uObj[2 * i + 1];
+    if (m.x < 0.05) continue;
+    acc += navLight(p, a.xy, vec3(1.0, 0.18, 0.15), m.w, 3.9) * m.x;
+    acc += navLight(p, a.zw, vec3(0.30, 1.0, 0.50), m.w + 0.37, 3.1) * m.x;
+  }
+  return acc * (1.0 - hullA);
+}
+
+// ---------- 机械臂 ----------
+vec3 linkCol(vec2 p, vec2 a, vec2 b, float w, vec3 base, out float cov) {
+  vec2 ab = b - a; float L = max(length(ab), 1e-3);
+  vec2 t = ab / L, nr = vec2(-t.y, t.x);
+  float v = dot(p - a, nr);
+  float dd = segD(p, a, b) - w;
+  cov = ss(aw(), -aw(), dd);
+  float cn = clamp(v / w, -0.97, 0.97);
+  float ndl = cn * dot(nr, L3.xy) + sqrt(1.0 - cn * cn) * L3.z;
+  return base * clamp(0.38 + 0.7 * ndl, 0.2, 1.1);
+}
+vec3 armPass(vec2 p, vec3 col, vec4 A, vec4 B) {
+  float vis = A.w;
+  if (vis < 0.01) return col;
+  vec2 b0 = A.xy;
+  if (dot(p - b0, p - b0) > 140.0 * 140.0) return col;
+  float a0 = A.z, a1 = a0 + B.x, a2 = a1 + B.y;
+  vec2 j1 = b0 + dir2(a0) * 46.0, j2 = j1 + dir2(a1) * 40.0, j3 = j2 + dir2(a2) * 22.0;
+  float ff = ss(-4.0, 12.0, field(p)) * vis;
+  float aa = aw();
+  vec3 sc = vec3(0.0); float cv = 0.0, m;
+  vec3 wh = vec3(0.93, 0.94, 0.97), c3;
+  // 载荷
+  vec2 pc = j3 + dir2(a2) * 9.0;
+  float dpay = sdBox(rot(p - pc, -a2), vec2(6.0, 4.5));
+  m = ss(aa, -aa, dpay) * B.w;
+  sc = mix(sc, mix(vec3(0.72, 0.76, 0.86), vec3(0.85, 0.7, 0.35), ss(1.4, 0.5, -dpay)), m); cv = max(cv, m);
+  // 夹爪
+  m = ss(aa, -aa, min(segD(p, j3, j3 + dir2(a2 + 0.4) * 7.0), segD(p, j3, j3 + dir2(a2 - 0.4) * 7.0)) - 0.9);
+  sc = mix(sc, vec3(0.45, 0.48, 0.55), m); cv = max(cv, m);
+  c3 = linkCol(p, j2, j3, 2.4, wh, m); sc = mix(sc, c3, m); cv = max(cv, m);
+  c3 = linkCol(p, j1, j2, 3.0, wh, m); sc = mix(sc, c3, m); cv = max(cv, m);
+  c3 = linkCol(p, b0, j1, 3.4, wh, m); sc = mix(sc, c3, m); cv = max(cv, m);
+  // 关节
+  for (int k = 0; k < 3; k++) {
+    vec2 jc = k == 0 ? j1 : (k == 1 ? j2 : j3);
+    float rj = k == 0 ? 4.4 : (k == 1 ? 3.8 : 3.2);
+    float dj = length(p - jc);
+    m = ss(aa, -aa, dj - rj);
+    vec3 jcol = mix(vec3(0.30, 0.32, 0.38), vec3(0.88, 0.72, 0.32), ss(0.9, 0.2, abs(dj - rj + 0.9)) * 0.9);
+    jcol = mix(jcol, vec3(0.62, 0.65, 0.72), ss(rj - 1.6, rj - 2.4, dj) * 0.0 + ss(1.6, 0.8, dj) * 0.6);
+    sc = mix(sc, jcol, m); cv = max(cv, m);
+  }
+  m = ss(aa, -aa, sdBox(p - b0, vec2(6.5)));
+  sc = mix(sc, vec3(0.55, 0.58, 0.66) * (0.9 + 0.1 * dot(normalize(p - b0 + 1e-3), SD)), m); cv = max(cv, m);
+  return mix(col, mg(sc), cv * ff);
+}
+
+// ---------- 宇航员 ----------
+vec3 astroPass(vec2 p, vec3 col, vec4 A, vec4 B) {
+  float vis = A.w;
+  if (vis < 0.01) return col;
+  vec2 c = A.xy, rel = p - c;
+  vec2 fw = dir2(A.z);
+  vec2 e1 = c - fw * 5.4, e0 = B.xy;
+  vec2 mid = 0.5 * (e0 + e1);
+  float rad = 0.5 * length(e1 - e0) + 12.0;
+  if (dot(p - mid, p - mid) < rad * rad) {
+    vec2 per = vec2(-(e1 - e0).y, (e1 - e0).x); per = per / max(length(per), 1e-3);
+    float sag = 4.0 + 3.0 * sin(uTime * 0.45 + B.z * 0.3);
+    float dm = 1e3; vec2 prev = e0;
+    for (int k = 1; k <= 8; k++) {
+      float s = float(k) / 8.0;
+      vec2 cur = mix(e0, e1, s) + per * sag * 4.0 * s * (1.0 - s);
+      dm = min(dm, segD(p, prev, cur));
+      prev = cur;
+    }
+    col = mix(col, mg(vec3(0.92, 0.90, 0.82)), ss(0.9, 0.2, dm - 0.35) * 0.65 * vis);
+    col = mix(col, mg(vec3(0.80, 0.72, 0.40)), ss(0.8, -0.3, length(p - e0) - 2.2) * vis);
+  }
+  if (dot(rel, rel) < 18.0 * 18.0) {
+    vec2 lp = rot(rel, -A.z);
+    float ph = B.z, aa = aw();
+    float sx = sin(ph), sx2 = sin(ph + PI);
+    float dl = min(segD(lp, vec2(-3.5, 1.2), vec2(-9.5, 1.7 + 0.8 * sin(ph * 0.8))), segD(lp, vec2(-3.5, -1.2), vec2(-9.5, -1.7 + 0.8 * sin(ph * 0.8 + 1.7)))) - 1.1;
+    float da = min(segD(lp, vec2(1.5, 2.6), vec2(7.0 + 2.0 * sx, 3.7)), segD(lp, vec2(1.5, -2.6), vec2(7.0 + 2.0 * sx2, -3.7))) - 0.95;
+    float dt = length(lp / vec2(4.4, 3.2)) * 3.2 - 3.2;
+    float dp = sdBox(lp - vec2(-5.4, 0.0), vec2(1.8, 2.6)) - 0.4;
+    float dh = length(lp - vec2(3.9, 0.0)) - 2.6;
+    float dv = length(lp - vec2(4.7, 0.0)) - 1.5;
+    float light = 0.80 + 0.20 * clamp(dot(rel, SD) / 9.0, -1.0, 1.0);
+    vec3 suit = vec3(0.96, 0.97, 0.99) * light;
+    vec3 sc = vec3(0.0); float cv = 0.0, m;
+    m = ss(aa, -aa, dl); sc = mix(sc, suit * 0.82, m); cv = max(cv, m);
+    m = ss(aa, -aa, da); sc = mix(sc, suit * 0.9, m); cv = max(cv, m);
+    m = ss(aa, -aa, dt); sc = mix(sc, suit, m); cv = max(cv, m);
+    m = ss(aa, -aa, dp); sc = mix(sc, vec3(0.72, 0.74, 0.80) * light, m); cv = max(cv, m);
+    m = ss(aa, -aa, dh); sc = mix(sc, suit, m); cv = max(cv, m);
+    m = ss(aa, -aa, dv); sc = mix(sc, vec3(0.70, 0.52, 0.18) * (0.7 + 0.5 * light), m); cv = max(cv, m);
+    col = mix(col, mg(sc), cv * vis);
+  }
+  return col;
+}
+
+// ---------- 货运飞船 + RCS 喷气 ----------
+vec3 capsulePass(vec2 p, vec3 col, vec4 A, vec4 B, vec4 C) {
+  if (C.z > 0.01) {
+    vec2 dd = p - C.xy; float r = length(dd);
+    if (r < 12.0) {
+      float ring = ss(0.8, -0.4, abs(r - 6.0) - 1.6);
+      vec3 rc = mix(vec3(0.55, 0.58, 0.65), vec3(0.95, 0.8, 0.4), ss(0.8, 0.2, abs(r - 6.0) - 0.4));
+      col = mix(col, mg(rc), ring * C.z);
+      col = mix(col, mg(vec3(0.12, 0.13, 0.17)), ss(0.6, -0.4, r - 4.4) * 0.8 * C.z);
+      float bl = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 2.1), 2.0);
+      col += vec3(0.3, 1.0, 0.5) * exp(-dot(dd - vec2(0.0, -7.5), dd - vec2(0.0, -7.5)) / 2.0) * bl * C.z * 0.8;
+    }
+  }
+  float vis = A.w;
+  if (vis < 0.01) return col;
+  vec2 c = A.xy; float h = A.z;
+  vec2 rel = p - c;
+  float aa = aw();
+  // RCS 喷气：几团柔和、逐渐消散的白雾，留在原地不跟着船走
+  if (B.x > 0.02 && dot(rel, rel) < 70.0 * 70.0) {
+    vec2 hv = dir2(h) * B.y;
+    float dens = 0.0;
+    for (int k = 0; k < 6; k++) for (int j = 0; j < 2; j++) {
+      float ts = uTime * 0.72 + float(k) * 0.171 + float(j) * 0.5;
+      float idx = floor(ts), age = fract(ts);
+      if (hash2(vec2(idx * 3.17 + float(k) * 11.0, float(j) + 2.0)) > 0.45 * B.x) continue;
+      vec2 wp = c + rot(NP[k] + ND[k] * (age * 15.0), h) - hv * (age * 1.39);
+      float rr = 2.2 + 8.0 * age;
+      vec2 dd = p - wp;
+      dens += exp(-dot(dd, dd) / (rr * rr)) * ss(0.0, 0.1, age) * pow(1.0 - age, 1.6) * (0.7 + 0.6 * N(p + float(k) * 40.0, 60.0).r);
+    }
+    col = mix(col, mg(vec3(0.95, 0.97, 1.0)), clamp(dens * 0.6, 0.0, 0.6) * vis);
+  }
+  if (dot(rel, rel) > 50.0 * 50.0) return col;
+  vec2 lp = rot(rel, -h);
+  vec2 ey = dir2(h + PI * 0.5);
+  float ly = dot(ey, L3.xy);
+  // 两侧小太阳翼
+  for (int k = 0; k < 2; k++) {
+    float sg = k == 0 ? 1.0 : -1.0;
+    vec2 pc = lp - vec2(-17.0, sg * 17.0);
+    float sd = sdBox(pc, vec2(5.5, 8.5));
+    float cov = ss(aa, -aa, sd);
+    if (cov > 0.0) {
+      vec3 cc = mix(vec3(0.05, 0.06, 0.28), vec3(0.18, 0.10, 0.42), 0.4 + 0.2 * sin(pc.y * 0.8));
+      cc = mix(cc, vec3(0.7, 0.58, 0.3), max(gline(pc.x, 3.7), gline(pc.y, 4.25)) * 0.5);
+      cc = mix(cc, vec3(0.82, 0.70, 0.40), ss(1.6, 0.7, -sd));
+      col = mix(col, mg(cc * 0.95), cov * vis);
+    }
+    float boom = ss(aa, -aa, sdBox(lp - vec2(-17.0, sg * 4.5), vec2(0.6, 4.0)));
+    col = mix(col, mg(vec3(0.7, 0.72, 0.78)), boom * vis);
+  }
+  float dBody = sdBox(lp - vec2(-1.0, 0.0), vec2(12.0, 6.4)) - 0.6;
+  float kk = clamp((lp.x - 11.0) / 8.0, 0.0, 1.0);
+  float dNose = max(abs(lp.y) - mix(6.2, 2.6, kk), max(11.0 - lp.x, lp.x - 19.0));
+  float dCollar = sdBox(lp - vec2(20.4, 0.0), vec2(1.6, 3.4));
+  float dTrunk = sdBox(lp - vec2(-18.0, 0.0), vec2(5.0, 5.4)) - 0.4;
+  float dBell = sdBox(lp - vec2(-24.6, 0.0), vec2(2.0, 3.0)) - 0.3;
+  float dAll = min(min(dBody, dNose), min(dTrunk, min(dBell, dCollar)));
+  float cov = ss(aa, -aa, dAll);
+  if (cov > 0.002) {
+    float cy = clamp(lp.y / 6.4, -0.97, 0.97);
+    float ndl = cy * ly + sqrt(1.0 - cy * cy) * L3.z;
+    float sh = clamp(0.38 + 0.7 * ndl, 0.2, 1.1);
+    vec3 cc = vec3(0.93, 0.94, 0.97);
+    cc = mix(cc, vec3(0.62, 0.66, 0.74), ss(-12.4, -13.4, lp.x));
+    cc = mix(cc, vec3(0.20, 0.22, 0.27), ss(-22.0, -22.8, lp.x));
+    cc = mix(cc, vec3(0.34, 0.37, 0.45), ss(0.8, 0.2, abs(lp.x + 4.0) - 1.0));
+    cc = mix(cc, vec3(0.05, 0.08, 0.16), ss(0.7, -0.3, length(lp - vec2(5.0, 0.0)) - 1.8));
+    cc = mix(cc, vec3(0.85, 0.70, 0.32), ss(0.5, -0.5, dCollar));
+    float rc = min(min(sdBox(lp - vec2(10.0, 6.6), vec2(1.3, 0.9)), sdBox(lp - vec2(10.0, -6.6), vec2(1.3, 0.9))), min(sdBox(lp - vec2(-9.0, 6.6), vec2(1.3, 0.9)), sdBox(lp - vec2(-9.0, -6.6), vec2(1.3, 0.9))));
+    cc = mix(cc, vec3(0.15, 0.16, 0.2), ss(0.5, -0.3, rc));
+    col = mix(col, mg(cc * sh), cov * vis);
+  }
+  return col;
+}
+
+vec3 live(vec2 p, vec4 b) {
+  vec3 col = vec3(0.0);
+  if (b.a < 0.985) col = earth(p) * (1.0 - 0.17 * ss(80.0, 6.0, hullSd(p)));
+  if (b.a > 0.003) {
+    col = mix(col, gradeStation(b.rgb, p, b.a), b.a);
+    // 交互光：宇航员头灯、RCS 喷气的反光照亮附近舱体
+    float lt = 0.0, lr = 0.0;
+    for (int k = 0; k < 2; k++) {
+      vec4 A = uObj[27 + 2 * k];
+      vec2 dd = p - A.xy;
+      lt += A.w * exp(-dot(dd, dd) / (2.0 * 26.0 * 26.0));
+    }
+    vec4 CA = uObj[24], CB = uObj[25];
+    vec2 dc = p - CA.xy;
+    lr = CA.w * CB.x * exp(-dot(dc, dc) / (2.0 * 34.0 * 34.0));
+    col += b.rgb * b.a * (vec3(1.0, 0.93, 0.78) * lt * (0.16 + 0.34 * NK) + vec3(0.78, 0.88, 1.0) * lr * 0.35);
+  }
+  col = detailPass(p, col, b.a);
+  col = wingsPass(p, col, b.a);
+  col = armPass(p, col, uObj[31], uObj[32]);
+  col = astroPass(p, col, uObj[27], uObj[28]);
+  col = astroPass(p, col, uObj[29], uObj[30]);
+  col = capsulePass(p, col, uObj[24], uObj[25], uObj[26]);
+  col += navPass(p, b.a);
+  return col;
+}
+`;
+
+/* ================= JS：桁架规划、飞船、宇航员、机械臂 ================= */
+const NSEG = 10;
+const slots = [];
+for (let i = 0; i < NSEG; i++) slots.push({ x0: 0, y0: 0, x1: 0, y1: 0, tx0: 0, ty0: 0, tx1: 0, ty1: 0, a: 0, on: false, wing: 0, twing: 0, rad: 0, trad: 0, seed: (i * 0.173 + 0.071) % 1 });
+const O = [];
+for (let i = 0; i < 48; i++) O.push([0, 0, 0, 0]);
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const usable = () => ({ x0: SAFE.l + 18, x1: W - SAFE.r - 18, y0: SAFE.t + 18, y1: H - SAFE.b - 18 });
+const fS = (x, y) => (FB ? sampleArr(FB.s, clamp(x, 0, W), clamp(y, 0, H)) : 999);
+const segLen = s => Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+
+function rects() {
+  return icons.concat(widgets).map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, cx: r.x + r.w / 2, cy: r.y + r.h / 2 }));
+}
+function pathScore(segs) {
+  let bad = 0;
+  for (const s of segs) {
+    const L = Math.hypot(s[2] - s[0], s[3] - s[1]) || 1;
+    for (let d = 0; d <= L; d += 12) {
+      const x = s[0] + (s[2] - s[0]) * d / L, y = s[1] + (s[3] - s[1]) * d / L;
+      if (fS(x, y) < 4) bad++;
+    }
+  }
+  return bad;
+}
+function route(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.abs(dx) < 26) { const x = (a.x + b.x) / 2; return [[x, a.y, x, b.y]]; }
+  if (Math.abs(dy) < 26) { const y = (a.y + b.y) / 2; return [[a.x, y, b.x, y]]; }
+  const o1 = [[a.x, a.y, b.x, a.y], [b.x, a.y, b.x, b.y]], o2 = [[a.x, a.y, a.x, b.y], [a.x, b.y, b.x, b.y]];
+  return pathScore(o1) <= pathScore(o2) ? o1 : o2;
+}
+function stub(cx, cy) {
+  const u = usable(); let best = null;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    let s = 0;
+    while (s < 420 && fS(cx + dx * s, cy + dy * s) < 10) s += 8;
+    let e = s;
+    const inside = (x, y) => x > u.x0 && x < u.x1 && y > u.y0 && y < u.y1;
+    while (e < s + 300 && fS(cx + dx * e, cy + dy * e) > 28 && inside(cx + dx * e, cy + dy * e)) e += 8;
+    const run = e - s - 10;
+    if (run > (best ? best.run : 0)) best = { dx, dy, run, s };
+  }
+  if (!best || best.run < 80) return null;
+  const len = best.s + Math.min(best.run, 230);
+  return [cx, cy, cx + best.dx * len, cy + best.dy * len];
+}
+function plan() {
+  if (!FB) return;
+  const R = rects(), n = R.length, u = usable();
+  let tg = [];
+  if (!n) {
+    const cx = (u.x0 + u.x1) / 2, cy = (u.y0 + u.y1) / 2;
+    tg = [[u.x0 + 60, cy, u.x1 - 60, cy], [cx, u.y0 + 60, cx, u.y1 - 60]];
+  } else {
+    const par = R.map((_, i) => i);
+    const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const gx = Math.max(0, Math.max(R[i].x - R[j].x - R[j].w, R[j].x - R[i].x - R[i].w));
+      const gy = Math.max(0, Math.max(R[i].y - R[j].y - R[j].h, R[j].y - R[i].y - R[i].h));
+      if (Math.hypot(gx, gy) < 90) par[find(i)] = find(j);
+    }
+    const map = new Map();
+    R.forEach((r, i) => { const k = find(i); if (!map.has(k)) map.set(k, []); map.get(k).push(r); });
+    const cl = [...map.values()];
+    const m = cl.length, deg = new Array(m).fill(0), inT = new Array(m).fill(false);
+    const best = (A, B) => { let bd = 1e9, pa = null, pb = null; for (const a of A) for (const b of B) { const d = Math.hypot(a.cx - b.cx, a.cy - b.cy); if (d < bd) { bd = d; pa = a; pb = b; } } return { d: bd, a: { x: pa.cx, y: pa.cy }, b: { x: pb.cx, y: pb.cy } }; };
+    inT[0] = true;
+    for (let k = 1; k < m; k++) {
+      let bb = null, bi = -1, bj = -1;
+      for (let i = 0; i < m; i++) if (inT[i]) for (let j = 0; j < m; j++) if (!inT[j]) { const c = best(cl[i], cl[j]); if (!bb || c.d < bb.d) { bb = c; bi = i; bj = j; } }
+      inT[bj] = true; deg[bi]++; deg[bj]++;
+      for (const s of route(bb.a, bb.b)) tg.push(s);
+    }
+    const order = cl.map((c, i) => i).sort((a, b) => cl[b].length - cl[a].length);
+    for (const i of order) {
+      if (tg.length >= NSEG) break;
+      if (deg[i] >= 2) continue;
+      const c = cl[i];
+      const cx = c.reduce((s, r) => s + r.cx, 0) / c.length, cy = c.reduce((s, r) => s + r.cy, 0) / c.length;
+      const st = stub(cx, cy);
+      if (st) tg.push(st);
+    }
+  }
+  tg = tg.filter(s => Math.hypot(s[2] - s[0], s[3] - s[1]) > 30);
+  if (tg.length > NSEG) tg = tg.sort((a, b) => Math.hypot(b[2] - b[0], b[3] - b[1]) - Math.hypot(a[2] - a[0], a[3] - a[1])).slice(0, NSEG);
+  const used = new Set();
+  for (const s of slots) s.on = false;
+  for (const t of tg) {
+    const L = Math.hypot(t[2] - t[0], t[3] - t[1]);
+    let bi = -1, bd = 600;
+    slots.forEach((s, i) => {
+      if (used.has(i) || (!s.on && s.a < 0.05)) return;
+      const d1 = Math.hypot(s.x0 - t[0], s.y0 - t[1]) + Math.hypot(s.x1 - t[2], s.y1 - t[3]);
+      const d2 = Math.hypot(s.x0 - t[2], s.y0 - t[3]) + Math.hypot(s.x1 - t[0], s.y1 - t[1]);
+      const d = Math.min(d1, d2) / 2;
+      if (d < bd) { bd = d; bi = i; }
+    });
+    let flip = false;
+    if (bi >= 0) {
+      const s = slots[bi];
+      flip = (Math.hypot(s.x0 - t[2], s.y0 - t[3]) + Math.hypot(s.x1 - t[0], s.y1 - t[1])) < (Math.hypot(s.x0 - t[0], s.y0 - t[1]) + Math.hypot(s.x1 - t[2], s.y1 - t[3]));
+    } else {
+      bi = slots.findIndex((s, i) => !used.has(i) && s.a < 0.05);
+      if (bi < 0) bi = slots.findIndex((s, i) => !used.has(i));
+      if (bi < 0) continue;
+      const s = slots[bi]; s.x0 = t[0]; s.y0 = t[1]; s.x1 = t[2]; s.y1 = t[3]; s.a = 0;
+    }
+    const s = slots[bi]; used.add(bi);
+    s.tx0 = flip ? t[2] : t[0]; s.ty0 = flip ? t[3] : t[1]; s.tx1 = flip ? t[0] : t[2]; s.ty1 = flip ? t[1] : t[3];
+    s.on = true; s.trad = L >= 150 ? 1 : 0;
+    { const tx = (t[2] - t[0]) / L, ty = (t[3] - t[1]) / L; let bw = 0.5, bs = -1;
+      for (let f = 0.3; f <= 0.71; f += 0.1) {
+        const mx = t[0] + tx * L * f, my = t[1] + ty * L * f; let reach = 0;
+        for (const sg of [1, -1]) { let r = 0; for (let d = 24; d <= 140; d += 12) { const x = mx - ty * sg * d, y = my + tx * sg * d; if (x < usable().x0 || x > usable().x1 || y < usable().y0 || y > usable().y1 || fS(x, y) < 18) break; r = d; } reach = Math.max(reach, r); }
+        if (reach > bs) { bs = reach; bw = f; }
+      }
+      s.wu = bw; s.twing = L >= 80 && bs >= 40 ? clamp(bs / 120, 0.5, 1) : 0; }
+  }
+}
+function stepSlots(dt) {
+  let ch = false;
+  const k = 1 - Math.exp(-dt * 3.2);
+  for (const s of slots) {
+    if (!s.on && s.a < 0.003) continue;
+    for (const key of ['x0', 'y0', 'x1', 'y1']) {
+      const dv = s['t' + key] - s[key];
+      if (Math.abs(dv) > 0.2) { s[key] += dv * k; ch = true; } else s[key] = s['t' + key];
+    }
+    const ta = s.on ? 1 : 0, da = clamp(ta - s.a, -dt, dt);
+    if (da) { s.a += da; ch = true; }
+    const dw = clamp((s.on ? s.twing : 0) - s.wing, -dt * 0.6, dt * 0.6); if (dw) { s.wing += dw; ch = true; }
+    const dr = clamp((s.on ? s.trad : 0) - s.rad, -dt * 0.6, dt * 0.6); if (dr) { s.rad += dr; ch = true; }
+  }
+  if (ch) cacheOK = false;
+}
+
+/* ---- 货运飞船 ---- */
+const cap = { st: 'wait', timer: 4, vis: 0, s: 0, s0: 200, D: [0, 0], d: [1, 0], spd: 0, thr: 0, ring: 0, x: 0, y: 0, h: 0 };
+function capPlan() {
+  const R = rects(), u = usable();
+  if (!R.length || !FB) return false;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let tries = 0; tries < 30; tries++) {
+    const r = R[(Math.random() * R.length) | 0], d = dirs[(Math.random() * 4) | 0];
+    let s = 0;
+    while (s < 260 && fS(r.cx + d[0] * s, r.cy + d[1] * s) < 6) s += 4;
+    if (s >= 260) continue;
+    const Dx = r.cx + d[0] * s, Dy = r.cy + d[1] * s;
+    let clear = 0;
+    for (let q = 24; q <= 260; q += 12) {
+      const px = Dx + d[0] * q, py = Dy + d[1] * q;
+      if (px < u.x0 || px > u.x1 || py < u.y0 || py > u.y1 || fS(px, py) < 36) break;
+      clear = q;
+    }
+    if (clear < 150) continue;
+    cap.D = [Dx, Dy]; cap.d = d; cap.s0 = Math.min(clear, 230);
+    return true;
+  }
+  return false;
+}
+function stepCap(dt, t) {
+  const on = P.traffic > 0.05;
+  let ringT = 0, thrT = 0;
+  if (cap.st === 'wait') {
+    cap.vis = Math.max(0, cap.vis - dt * 1.5);
+    cap.timer -= dt;
+    if (cap.timer <= 0 && on) {
+      if (capPlan()) { cap.st = 'approach'; cap.s = cap.s0; cap.spd = 0; cap.vis = 0; cap.h = Math.atan2(-cap.d[1], -cap.d[0]); }
+      else cap.timer = 5;
+    }
+  } else if (cap.st === 'lost') {
+    cap.vis -= dt * 2.4;
+    if (cap.vis <= 0) { cap.vis = 0; cap.st = 'wait'; cap.timer = 3; cap.spd = 0; }
+  } else {
+    ringT = 1;
+    if (cap.st === 'approach') {
+      const vt = Math.min(20, Math.max(1.4, (cap.s - 23.5) * 0.16));
+      cap.spd += (vt - cap.spd) * Math.min(1, dt);
+      cap.s -= cap.spd * dt;
+      cap.vis = Math.min(1, cap.vis + dt * 0.5);
+      thrT = cap.spd > vt + 0.6 ? 0.95 : (cap.s > 40 ? 0.35 : 0.5);
+      if (cap.s <= 23.6) { cap.s = 23.5; cap.st = 'docked'; cap.timer = 22 + Math.random() * 25; cap.spd = 0; }
+    } else if (cap.st === 'docked') {
+      cap.timer -= dt;
+      const sD = fS(cap.D[0], cap.D[1]);
+      if (sD < -16 || sD > 18) cap.st = 'lost';
+      else if (cap.timer <= 0) cap.st = 'depart';
+    } else if (cap.st === 'depart') {
+      cap.spd += (13 - cap.spd) * Math.min(1, dt * 0.5);
+      cap.s += cap.spd * dt;
+      thrT = cap.spd < 8 ? 0.7 : 0.15;
+      cap.vis = clamp((cap.s0 - cap.s) / 60, 0, 1) * Math.min(1, cap.vis + 0.0001 + (cap.s - 23.5) / 30);
+      if (cap.s >= cap.s0) { cap.st = 'wait'; cap.vis = 0; cap.timer = (16 + 30 * Math.random()) / Math.max(0.3, P.traffic); }
+    }
+    const lat = Math.sin(t * 0.35) * 1.6 * clamp((cap.s - 23) / 80, 0, 1);
+    cap.x = cap.D[0] + cap.d[0] * cap.s - cap.d[1] * lat;
+    cap.y = cap.D[1] + cap.d[1] * cap.s + cap.d[0] * lat;
+    if ((cap.st === 'approach' || cap.st === 'depart') && cap.s > 40 && curS(cap.x, cap.y) < 6) cap.st = 'lost';
+  }
+  cap.thr += (thrT - cap.thr) * Math.min(1, dt * 2);
+  cap.ring += (ringT - cap.ring) * Math.min(1, dt * 0.8);
+  if (cap.st === 'lost') cap.ring = Math.max(0, cap.ring - dt * 2);
+  const hh = Math.atan2(-cap.d[1], -cap.d[0]) + 0.012 * Math.sin(t * 0.5);
+  O[24] = [cap.x, cap.y, hh, cap.vis];
+  O[25] = [cap.thr, cap.st === 'depart' ? -cap.spd : cap.spd, 0, 0];
+  O[26] = [cap.D[0], cap.D[1], cap.ring * (cap.vis > 0.02 || cap.st === 'docked' ? 1 : 0), 0];
+}
+
+/* ---- 宇航员 ---- */
+function mkAstro() { return { vis: 0, seg: -1, sd: 0, sd0: 0, dirn: 1, spd: 0, h: 0, ph: Math.random() * 6, pause: 2, x: 0, y: 0, ax: 0, ay: 0 }; }
+const astro = [mkAstro(), mkAstro()];
+function stepAstro(a, idx, dt, t, wantOn) {
+  const sl = a.seg >= 0 ? slots[a.seg] : null;
+  const L = sl ? segLen(sl) : 0;
+  const valid = sl && sl.on && sl.a > 0.8 && L >= 110 && wantOn;
+  if (!valid) {
+    a.vis = Math.max(0, a.vis - dt);
+    if (a.vis <= 0) {
+      a.seg = -1;
+      if (wantOn) {
+        const cands = slots.map((s, i) => i).filter(i => slots[i].on && slots[i].a > 0.9 && segLen(slots[i]) >= 110 && !astro.some(o => o !== a && o.seg === i));
+        if (cands.length) {
+          a.seg = cands[(Math.random() * cands.length) | 0];
+          const l2 = segLen(slots[a.seg]);
+          a.sd = a.sd0 = 60 + Math.random() * Math.max(10, l2 - 120);
+          a.dirn = Math.random() < 0.5 ? 1 : -1; a.spd = 0; a.pause = 1 + Math.random() * 2; a.init = false;
+        }
+      }
+    }
+    return;
+  }
+  const tx = (sl.x1 - sl.x0) / L, ty = (sl.y1 - sl.y0) / L;
+  if (a.pause > 0) a.pause -= dt;
+  const lo = Math.max(60, a.sd0 - 100), hi = Math.min(L - 60, a.sd0 + 100);
+  let spdT = a.pause > 0 ? 0 : 6.5 * a.dirn;
+  if (a.sd >= hi && a.dirn > 0 || a.sd <= lo && a.dirn < 0) { a.dirn = -a.dirn; a.pause = 3 + Math.random() * 4; spdT = 0; }
+  a.spd += (spdT - a.spd) * Math.min(1, dt * 1.5);
+  a.sd = clamp(a.sd + a.spd * dt, 30, Math.max(31, L - 30));
+  a.ph += Math.abs(a.spd) * dt * 0.55;
+  const tgt = Math.atan2(ty, tx) + (a.dirn > 0 ? 0 : Math.PI);
+  if (!a.init) { a.h = tgt; a.init = true; }
+  a.h += clamp(angDiff(a.h, tgt), -2.2 * dt, 2.2 * dt);
+  const lat = 1.2 * Math.sin(t * 0.8 + a.ph);
+  a.x = sl.x0 + tx * a.sd - ty * lat; a.y = sl.y0 + ty * a.sd + tx * lat;
+  a.ax = sl.x0 + tx * a.sd0; a.ay = sl.y0 + ty * a.sd0;
+  if (curS(a.x, a.y) < 20) { a.seg = -1; a.vis = Math.min(a.vis, 0.6); return; }
+  a.vis = Math.min(1, a.vis + dt * 0.5);
+}
+
+/* ---- 机械臂 ---- */
+const arm = { vis: 0, seg: -1, side: 1, q: [0.25, 2.9, -2.7], from: [0.25, 2.9, -2.7], to: [0.25, 2.9, -2.7], tau: 1, dur: 12, dwell: 3, pay: 0, payT: 0, bx: 0, by: 0, a0: 0, reach: 0 };
+function armBase(sl) {
+  const L = segLen(sl), tx = (sl.x1 - sl.x0) / L, ty = (sl.y1 - sl.y0) / L;
+  return { bx: sl.x0 + tx * L * 0.36, by: sl.y0 + ty * L * 0.36, th: Math.atan2(ty, tx) };
+}
+function armPts(bx, by, th, side, q) {
+  const a0 = th + side * q[0], a1 = a0 + q[1], a2 = a1 + q[2];
+  const j1 = [bx + Math.cos(a0) * 46, by + Math.sin(a0) * 46];
+  const j2 = [j1[0] + Math.cos(a1) * 40, j1[1] + Math.sin(a1) * 40];
+  const j3 = [j2[0] + Math.cos(a2) * 22, j2[1] + Math.sin(a2) * 22];
+  return [j1, [(j1[0] + j2[0]) / 2, (j1[1] + j2[1]) / 2], j2, j3];
+}
+function armOK(pts) {
+  const u = usable();
+  return pts.every(p => p[0] > u.x0 && p[0] < u.x1 && p[1] > u.y0 && p[1] < u.y1 && fS(p[0], p[1]) > 26);
+}
+function armNewPose(bx, by, th, side) {
+  // 飞船在够得着的范围内：迎向飞船
+  if (cap.vis > 0.3 && (cap.st === 'approach' || cap.st === 'docked')) {
+    const dx = cap.x - bx, dy = cap.y - by, dist = Math.hypot(dx, dy);
+    if (dist < 280) {
+      const a0w = Math.atan2(dy, dx);
+      const q0 = clamp(side * angDiff(th, a0w), 0.3, 2.84);
+      const bend = dist > 108 ? 0.1 : 0.9;
+      return { q: [q0, side * bend * 0.4, -side * bend * 0.3], reach: 1 };
+    }
+  }
+  for (let k = 0; k < 12; k++) {
+    const q = [0.5 + Math.random() * 2.1, (Math.random() * 3 - 1.5), (Math.random() * 2.6 - 1.3)];
+    if (armOK(armPts(bx, by, th, side, q))) return { q, reach: 0 };
+  }
+  return { q: [0.25, 2.9, -2.7], reach: 0 };
+}
+function stepArm(dt, t) {
+  const sl = arm.seg >= 0 ? slots[arm.seg] : null;
+  const valid = sl && sl.on && sl.a > 0.9 && segLen(sl) >= 150;
+  if (!valid) {
+    arm.vis = Math.max(0, arm.vis - dt);
+    if (arm.vis <= 0) {
+      arm.seg = -1;
+      let bi = -1, bl = 149;
+      slots.forEach((s, i) => { if (s.on && s.a > 0.95 && segLen(s) > bl) { bl = segLen(s); bi = i; } });
+      if (bi >= 0) {
+        arm.seg = bi; arm.side = Math.random() < 0.5 ? 1 : -1;
+        arm.q = [0.25, 2.9, -2.7]; arm.from = arm.q.slice(); arm.to = arm.q.slice(); arm.tau = 1; arm.dwell = 2;
+      }
+    }
+    return;
+  }
+  const B = armBase(sl);
+  arm.bx = B.bx; arm.by = B.by;
+  const capReach = cap.vis > 0.3 && (cap.st === 'approach' || cap.st === 'docked') && Math.hypot(cap.x - B.bx, cap.y - B.by) < 280;
+  if (arm.tau >= 1) {
+    arm.dwell -= dt;
+    if (arm.dwell <= 0 || (capReach && !arm.reach)) {
+      const np = armNewPose(B.bx, B.by, B.th, arm.side);
+      arm.from = arm.q.slice(); arm.to = np.q; arm.reach = np.reach;
+      arm.dur = (np.reach ? 9 : 14) / (0.6 + 0.4 * Math.max(P.traffic, 0.3));
+      arm.tau = 0; arm.dwell = np.reach ? 8 : 3 + Math.random() * 3;
+      arm.payT = np.reach ? 0 : (Math.random() < 0.4 ? 1 - arm.payT : arm.payT);
+    }
+  } else {
+    arm.tau = Math.min(1, arm.tau + dt / arm.dur);
+    const x = arm.tau, e = x * x * x * (x * (6 * x - 15) + 10);
+    for (let i = 0; i < 3; i++) arm.q[i] = arm.from[i] + (arm.to[i] - arm.from[i]) * e;
+  }
+  if (arm.reach && !capReach && arm.tau >= 1) arm.dwell = Math.min(arm.dwell, 0), arm.reach = 0;   // 飞船走了：收回
+  arm.pay += (arm.payT - arm.pay) * Math.min(1, dt * 0.8);
+  const pts = armPts(B.bx, B.by, B.th, arm.side, arm.q);
+  if (!arm.reach && (curS(pts[2][0], pts[2][1]) < 8 || curS(pts[3][0], pts[3][1]) < 8)) arm.vis = Math.max(0, arm.vis - 2.2 * dt);
+  else arm.vis = Math.min(1, arm.vis + dt * 0.5);
+  O[31] = [B.bx, B.by, B.th + arm.side * arm.q[0], arm.vis];
+  O[32] = [arm.q[1], arm.q[2], 0, arm.pay];
+}
+
+// 舱体规划：同一行里相邻的图标连成一根直舱；行与行之间留出缝，再用短的竖向节点连起来（最多 14 个框）
+function planHull() {
+  for (let i = 33; i < 48; i++) O[i] = [0, 0, 0, 0];
+  const its = icons.map(r => ({ x0: r.x, x1: r.x + r.w, y0: r.y, y1: r.y + r.h, cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h }));
+  if (!its.length && !widgets.length) { O[47] = [0, 0, 0, 0]; return; }
+  its.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
+  const rows = [];
+  for (const it of its) {                                     // 同一行：中心高度差 < 半个图标高
+    const r = rows.find(q => Math.abs(q.cy - it.cy) < it.h * 0.5);
+    if (r) r.m.push(it); else rows.push({ cy: it.cy, m: [it] });
+  }
+  const runs = [];
+  for (const r of rows) {
+    r.m.sort((a, b) => a.cx - b.cx);
+    let cur = null;
+    for (const it of r.m) {
+      if (cur && it.x0 - cur.x1 < it.w * 0.6) { cur.x1 = Math.max(cur.x1, it.x1); cur.y0 = Math.min(cur.y0, it.y0); cur.y1 = Math.max(cur.y1, it.y1); cur.n++; }
+      else { cur = { x0: it.x0, x1: it.x1, y0: it.y0, y1: it.y1, n: 1, cols: [] }; runs.push(cur); }
+      cur.cols.push(it.cx);
+    }
+  }
+  const pad = 6, gap = 16, boxes = [];
+  for (const u of runs) {                                      // 和上下相邻的舱之间至少留 gap
+    let top = u.y0 - pad, bot = u.y1 + pad;
+    for (const v of runs) {
+      if (v === u || Math.min(u.x1, v.x1) - Math.max(u.x0, v.x0) <= 0) continue;
+      if (v.y0 >= u.y0 && v.y0 < bot + gap) bot = Math.min(bot, (u.y1 + v.y0) / 2 - gap / 2);
+      if (v.y1 <= u.y1 && v.y1 > top - gap) top = Math.max(top, (v.y1 + u.y0) / 2 + gap / 2);
+    }
+    u.t = top; u.b = bot;
+    boxes.push([(u.x0 + u.x1) / 2, (top + bot) / 2, (u.x1 - u.x0) / 2 + pad, Math.max(14, (bot - top) / 2)]);
+  }
+  for (let i = 0; i < runs.length; i++) for (let j = 0; j < runs.length; j++) {   // 竖向连接节点：上下两根舱在同一列上就接一个短节点
+    const a = runs[i], b = runs[j];
+    if (b.t <= a.b || b.t - a.b > 60) continue;
+    const xs = a.cols.filter(x => b.cols.some(y => Math.abs(x - y) < 20));
+    if (!xs.length) continue;
+    const x = xs[0];
+    boxes.push([x, (a.b + b.t) / 2, 9, (b.t - a.b) / 2 + 6]);
+  }
+  for (const w of widgets) boxes.push([w.x + w.w / 2, w.y + w.h / 2, w.w / 2 + 10, w.h / 2 + 10]);   // 小组件：一整个大实验舱
+  const n = Math.min(14, boxes.length);
+  if (boxes.length > 14) { O[47] = [0, 0, 0, 0]; return; }    // 太多就退回到场的形状
+  for (let i = 0; i < n; i++) O[33 + i] = boxes[i];
+  O[47] = [n, 0, 0, 0];
+}
+
+window.SCAPE = {
+  bg: '#050b18',
+  defaults: { sigma: 38, warp: 6, arrays: 0.8, traffic: 1, earth: 0.55, lights: 0.8 },
+  uni: ['arrays', 'earth', 'lights'],
+  glsl: GLSL,
+  objects: O,
+  onField() { plan(); planHull(); cacheOK = false; },
+  onResize() { cap.st = 'wait'; cap.vis = 0; cap.timer = 4; for (const a of astro) { a.vis = 0; a.seg = -1; } arm.vis = 0; arm.seg = -1; },
+  step(dt, t) {
+    stepSlots(dt);
+    for (let i = 0; i < NSEG; i++) {
+      const s = slots[i], sm = s.a * s.a * (3 - 2 * s.a);
+      O[2 * i] = [s.x0, s.y0, s.x1, s.y1];
+      O[2 * i + 1] = [sm, s.wing, s.rad, s.wu || 0.5];
+    }
+    for (let i = 0; i < 4; i++) { const w = widgets[i]; O[20 + i] = w ? [w.x, w.y, w.w, w.h] : [0, 0, 0, 0]; }
+    stepCap(dt, t);
+    const n = P.traffic < 0.05 ? 0 : P.traffic < 0.8 ? 1 : 2;
+    for (let i = 0; i < 2; i++) {
+      stepAstro(astro[i], i, dt, t, i < n);
+      const a = astro[i];
+      O[27 + 2 * i] = [a.x, a.y, a.h, a.vis];
+      O[28 + 2 * i] = [a.ax, a.ay, a.ph, 0];
+    }
+    stepArm(dt, t);
+  },
+};
+})();
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

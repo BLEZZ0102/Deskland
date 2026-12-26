@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Atlas</title>
+<!-- 旧地图集（自制）：泛黄纸上的手绘大陆，图标聚成内海和湖，海岸画着水纹和排线；山脉、河流、道路连着小镇；
+     动的东西：商队、帆船、海怪、云影；夜里是烛光下的地图 -->
+</head>
+<body>
+<script>
+// 静态对象槽：0-6 道路(a,b)，7-27 河流(3条x7段)，28-39 山脊(4条x3段)；40 帆船 41 海怪 42 商队
+const NONE = [-9999, -9999, -9999, -9999];
+const bendOf = k => (((k * 0.618 + 0.17) % 1) - 0.5) * 0.4;   // 和着色器里一致
+window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['墨线水环', 'Ink ripples', '光标划过海面时画出的墨线水环', 'Ink-line rings spread across the sea as the cursor moves'], life: ['海鸥躲闪', 'Gulls veer', '光标快速划过时海鸥拐开', 'Gulls veer away from a fast cursor'] },
+  bg: '#e8d7aa',
+  defaults: { sigma: 80, warp: 46, mountains: 0.5, forests: 0.5, rose: 1, cursor: 1 },
+  uni: ['mountains', 'forests', 'rose'],
+  objects: Array.from({ length: 43 }, () => NONE.slice()),
+  stat: Array.from({ length: 40 }, () => NONE.slice()),
+  roads: [], ship: null, mon: null, car: null,
+  glsl: `
+#define MOUNT uP[0]
+#define FOREST uP[1]
+#define ROSE uP[2]
+const vec3 PARCH = vec3(0.93, 0.86, 0.68), STAIN = vec3(0.80, 0.68, 0.46), INK = vec3(0.30, 0.21, 0.13), SEA = vec3(0.87, 0.84, 0.70);
+
+float line(float d, float w) { return 1.0 - ss(w * 0.5, w * 0.5 + 0.8, abs(d)); }
+float sdBox(vec2 q, vec2 hb) { vec2 d = abs(q) - hb; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+
+// 道路：二次贝塞尔折成4段，返回 (距离, 沿线长度)
+vec2 roadCtl(vec4 r, int k) {
+  vec2 d = r.zw - r.xy;
+  return (r.xy + r.zw) * 0.5 + vec2(-d.y, d.x) * ((fract(float(k) * 0.618 + 0.17) - 0.5) * 0.4);
+}
+vec2 bez(vec2 a, vec2 c, vec2 b, float t) { float u = 1.0 - t; return u * u * a + 2.0 * u * t * c + t * t * b; }
+vec2 roadDist(vec2 p, vec4 r, int k) {
+  vec2 a = r.xy, b = r.zw, c = roadCtl(r, k);
+  float len = length(b - a);
+  if (length(p - (a + b) * 0.5) > len * 0.6 + 14.0) return vec2(999.0, 0.0);
+  vec2 best = vec2(999.0, 0.0), q0 = a;
+  for (int i = 1; i <= 4; i++) {
+    vec2 q1 = bez(a, c, b, float(i) * 0.25);
+    vec2 pa = p - q0, ba = q1 - q0;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float d = length(pa - ba * h);
+    if (d < best.x) best = vec2(d, (float(i - 1) + h) * 0.25 * len);
+    q0 = q1;
+  }
+  return best;
+}
+float riverDist(vec2 p, out float wd) {
+  float best = 999.0; wd = 1.0;
+  for (int i = 0; i < 21; i++) {
+    vec4 s = uObj[7 + i];
+    if (s.x < -1000.0) continue;
+    if (length(p - (s.xy + s.zw) * 0.5) > 62.0) continue;
+    float d = segD(p, s.xy, s.zw);
+    if (d < best) { best = d; wd = float(i - (i / 7) * 7) / 6.0; }
+  }
+  return best;
+}
+float spineD(vec2 p) {
+  float best = 999.0;
+  for (int i = 0; i < 12; i++) {
+    vec4 s = uObj[28 + i];
+    if (s.x < -1000.0) continue;
+    best = min(best, segD(p, s.xy, s.zw));
+  }
+  return best;
+}
+float townDist(vec2 p) {
+  float best = 999.0;
+  for (int k = 0; k < 7; k++) {
+    vec4 r = uObj[k];
+    if (r.x < -1000.0) continue;
+    best = min(best, min(length(p - r.xy), length(p - r.zw)));
+  }
+  return best;
+}
+bool dupTown(vec2 pos, int k) {
+  for (int j = 0; j < 7; j++) {
+    if (j >= k) break;
+    vec4 r = uObj[j];
+    if (r.x < -1000.0) continue;
+    if (length(r.xy - pos) < 2.0 || length(r.zw - pos) < 2.0) return true;
+  }
+  return false;
+}
+
+vec4 scene(vec2 p) {
+  float s = field(p) + (N(p, 120.0).g - 0.5) * 10.0 + (N(p, 36.0).b - 0.5) * 3.0;
+  vec3 col = PARCH;
+  col = mix(col, STAIN, ss(0.55, 0.85, N(p, 900.0).r) * 0.25);
+  col = mix(col, STAIN * 0.9, ss(0.6, 0.9, N(p + 70.0, 260.0).b) * 0.12);
+  col *= 1.0 + (N(p * vec2(1.0, 0.3), 24.0).a - 0.5) * 0.05;              // 纸纤维
+  vec2 uv = p / uRes;
+  col *= 1.0 - 0.14 * pow(length((uv - 0.5) * vec2(1.1, 1.3)), 2.2);       // 四周发暗
+  vec2 rc = vec2(uRes.x - uSafe.y - 130.0, uRes.y - uSafe.z - 120.0);
+  vec2 pw = p + (N(p, 46.0).rg - 0.5) * 7.0;                               // 手绘抖动
+  float ink = 0.0, keep = 1.0;
+  if (s < 0.0) {
+    col = mix(col, SEA * col / PARCH, 0.6);
+    col = mix(col, col * vec3(0.95, 0.96, 0.97), ss(0.0, -80.0, s) * 0.5);
+    // 海岸水纹：版画式平行线，顺着海岸一圈圈往外，越来越疏越来越淡，断断续续
+    {
+      float nw = N(p, 34.0).r, nb = N(p + 90.0, 52.0).g;
+      for (int k = 1; k <= 7; k++) {
+        float fk = float(k);
+        float lk = line(s + 5.0 + fk * 4.2 + fk * fk * 0.9 + (nw - 0.5) * 2.5, 0.55) * (1.0 - fk * 0.125) * 0.85;
+        ink = max(ink, lk * step(0.18, fract(nb * 2.3 + fk * 0.31)));
+      }
+    }
+    // 远海的小浪纹
+    vec2 c = floor(p / vec2(40.0, 26.0)), cp = (c + 0.5) * vec2(40.0, 26.0);
+    if (field(cp) < -50.0 && hash2(c + 1.0) < 0.5) {
+      vec2 q = p - cp;
+      float w = abs(q.y + 2.0 * sin(q.x * 0.5));
+      ink = max(ink, line(w, 0.5) * step(abs(q.x), 7.0) * 0.6);
+    }
+    // 偶尔一只手绘海兽：鲸（喷水）或乌贼，每格最多一只，位置留边距不会被格子切掉
+    {
+      vec2 gs = vec2(250.0, 200.0), gc = floor(p / gs);
+      float hv = hash2(gc + 61.0);
+      if (hv < 0.3) {
+        vec2 cp2 = gc * gs + 50.0 + vec2(hash2(gc + 62.0), hash2(gc + 63.0)) * (gs - 100.0);
+        vec2 q = p - cp2;
+        if (abs(q.x) < 42.0 && abs(q.y) < 36.0 && field(cp2) < -90.0) {
+          q.x *= hash2(gc + 64.0) > 0.5 ? 1.0 : -1.0;
+          float cr = 0.0;
+          if (hv < 0.16) {
+            // 鲸：圆头细尾，尾叶分叉，头顶喷水
+            float bo = length((q - vec2(-2.0, 0.0)) * vec2(1.0 / 17.0, 1.0 / (6.5 + 2.0 * step(q.x, -2.0)))) - 1.0;
+            float tl = min(segD(q, vec2(14.0, -1.0), vec2(22.0, -4.0)), segD(q, vec2(22.0, -4.0), vec2(22.0, -10.0)));
+            tl = min(tl, min(segD(q, vec2(22.0, -4.0), vec2(30.0, -9.0)), segD(q, vec2(22.0, -4.0), vec2(28.0, 3.0))));
+            col = mix(col, PARCH * 0.97, ss(0.05, -0.05, bo) * 0.7);
+            cr = max(line(bo * 6.0, 0.9) * step(q.y, 2.0), line(tl, 0.8));
+            cr = max(cr, line(length((q - vec2(-12.0, -1.5)) * vec2(1.0, 1.0)) - 1.0, 1.0));   // 眼
+            vec2 sp = q - vec2(-10.0, -6.0);
+            cr = max(cr, line(segD(sp, vec2(0.0, 0.0), vec2(0.0, -9.0)), 0.5) * 0.8);
+            cr = max(cr, line(segD(sp, vec2(0.0, -9.0), vec2(-4.0, -6.0)), 0.5) * 0.7);
+            cr = max(cr, line(segD(sp, vec2(0.0, -9.0), vec2(4.0, -5.0)), 0.5) * 0.7);
+            cr = max(cr, line(length((q - vec2(-2.0, 9.0)) * vec2(0.3, 1.0)) - 3.2, 0.5) * step(0.0, q.y - 8.0) * 0.6);   // 腹下水纹
+          } else {
+            // 乌贼：尖头外套膜，两只眼，五条弯须
+            float mt = length((q - vec2(0.0, -6.0)) * vec2(1.0 / 5.0, 1.0 / 10.0)) - 1.0;
+            cr = max(line(mt * 5.0, 0.8), line(length(q - vec2(-2.5, 2.0)) - 1.2, 0.6));
+            cr = max(cr, line(length(q - vec2(2.5, 2.0)) - 1.2, 0.6));
+            for (int t2 = 0; t2 < 5; t2++) {
+              float ft = float(t2) - 2.0;
+              vec2 a0 = vec2(ft * 1.6, 4.0), a1 = vec2(ft * 3.6 + 2.0, 12.0), a2 = vec2(ft * 5.2 - 2.5, 20.0);
+              cr = max(cr, line(min(segD(q, a0, a1), segD(q, a1, a2)), 0.6) * 0.9);
+            }
+            cr = max(cr, line(segD(q, vec2(0.0, -16.0), vec2(0.0, -10.0)), 0.5) * 0.5);
+          }
+          ink = max(ink, cr * 0.8);
+        }
+      }
+    }
+    // 罗盘放射的航线（rhumb lines）
+    if (ROSE > 0.5) {
+      vec2 rq = p - rc;
+      float rr = length(rq);
+      float dang = abs(fract(atan(rq.y, rq.x) * (16.0 / 6.2832) + 0.5) - 0.5) * (6.2832 / 16.0) * rr;
+      ink = max(ink, line(dang, 0.5) * 0.28 * step(100.0, rr) * ss(1100.0, 400.0, rr));
+    }
+  } else {
+    col = mix(col, STAIN, ss(18.0, 0.0, s) * 0.16);
+    ink = max(ink, line(s, 1.3 + 0.8 * N(p, 70.0).r));                      // 海岸线
+    // 海岸排线与悬崖：垂直海岸的短排线，悬崖段更长更深
+    {
+      vec2 gr = vec2(field(p + vec2(2.0, 0.0)) - field(p - vec2(2.0, 0.0)), field(p + vec2(0.0, 2.0)) - field(p - vec2(0.0, 2.0)));
+      vec2 nn = gr / (length(gr) + 1e-3), tt = vec2(-nn.y, nn.x);
+      float u = dot(p, tt) / 3.3, cell = floor(u);
+      float cliff = ss(0.55, 0.7, N(p + 120.0, 260.0).a);
+      float hl = abs(fract(u) - 0.5) * 3.3;
+      float ln = 2.5 + 5.0 * hash2(vec2(cell, 3.0)) + cliff * 7.0;
+      ink = max(ink, line(hl, 0.45) * step(s, ln) * step(0.9, s) * (0.5 + 0.3 * cliff) * ss(ln, ln * 0.5, s));
+      col = mix(col, STAIN * 0.8, cliff * ss(9.0, 0.0, s) * 0.3);
+    }
+    // 河流：山里出来，一路变宽流进海
+    float rw;
+    float rd = riverDist(pw, rw);
+    float rwid = 1.0 + 2.2 * rw;
+    // 道路与小镇距离
+    float rdist = 999.0, ru = 0.0;
+    for (int k = 0; k < 7; k++) {
+      vec4 r = uObj[k];
+      if (r.x < -1000.0) continue;
+      vec2 rr = roadDist(pw, r, k);
+      if (rr.x < rdist) { rdist = rr.x; ru = rr.y; }
+    }
+    float tdist = townDist(p);
+    // 山脉：沿山脊线疏密不均地排开；每座高矮、宽窄不同，有的双峰，背光面排线，脚下有小丘
+    float dsp = spineD(p);
+    float band = 26.0 + MOUNT * 40.0;
+    if (MOUNT > 0.03 && dsp < band + 70.0) {
+      vec2 g = vec2(22.0, 14.0), c0 = floor(p / g);
+      for (int j = 0; j <= 4; j++) for (int i = -3; i <= 3; i++) {
+        vec2 c = c0 + vec2(float(i), float(j));
+        float h1 = hash2(c + 3.0), h2 = hash2(c + 17.0), h3 = hash2(c + 41.0);
+        if (h3 < 0.3) continue;                                              // 随机留白
+        vec2 cp = (c + vec2(0.5 + 1.2 * (hash2(c) - 0.5), 0.5 + 0.9 * (hash2(c + 7.0) - 0.5))) * g;
+        float hgt = (8.0 + 30.0 * h2 * h2) * (0.75 + 0.5 * MOUNT);
+        float wf = 0.62 + 0.22 * h1;
+        float hmax = hgt * 1.3;
+        vec2 q = p - cp;
+        if (abs(q.x) > hmax * wf * 1.9 + 16.0 || q.y > 4.0 || q.y < -hmax - 3.0) continue;
+        float ds = spineD(cp) + (N(cp, 80.0).r - 0.5) * 26.0;
+        if (ds > band * (0.3 + 0.7 * h1) || field(cp) < 18.0 || townDist(cp) < 30.0) continue;
+        hgt *= 1.3 - 0.8 * ds / band;
+        float w = hgt * wf;
+        float dbl = step(0.62, hash2(c + 23.0));
+        float ax = (h2 - 0.5) * w * 0.5;
+        float hg2 = hgt * (0.45 + 0.3 * h1), w2 = hg2 * wf;
+        float ax2 = ax + (hash2(c + 29.0) > 0.5 ? 1.0 : -1.0) * (0.75 + 0.35 * h1) * w;
+        // 山脚的小丘（先画，大山盖在上面）
+        if (h1 > 0.35) {
+          float side = hash2(c + 31.0) > 0.5 ? 1.0 : -1.0;
+          float hr = 4.0 + 5.0 * h3;
+          vec2 hq = q - vec2(side * (w * 0.95 + hr * 0.6), 0.0);
+          float he = length(hq * vec2(1.0 / (hr * 1.7), 1.0 / hr));
+          float hin = ss(1.0, 0.9, he) * step(hq.y, 0.0);
+          col = mix(col, PARCH * 0.985, hin);
+          ink *= 1.0 - hin;
+          ink = max(ink, line((he - 1.0) * hr, 0.8) * step(hq.y, 0.4));
+        }
+        float t1 = 1.0 - abs(q.x - ax) / w, t2 = dbl > 0.5 ? (1.0 - abs(q.x - ax2) / w2) * hg2 / hgt : -1.0;
+        float tm = max(t1, t2);
+        float rough = 1.1 * (hash2(vec2(floor(q.x / 2.6), c.x * 3.0 + c.y)) - 0.5) * ss(0.0, 0.2, tm);
+        float top = tm * hgt + rough;
+        float f = -q.y;
+        float inside = step(0.0, f) * step(0.0, tm) * step(f, top);
+        col = mix(col, PARCH * 0.985, inside);
+        ink *= 1.0 - inside;
+        float pk = t2 > t1 ? ax2 : ax;
+        float shade = inside * step(pk + 0.8, q.x);
+        col = mix(col, col * vec3(0.80, 0.74, 0.66), shade * 0.6);
+        // 背光面排线：越靠近山脚越稀
+        float hh = abs(fract((q.x * 0.9 - q.y * 0.9) / 2.4) - 0.5) * 2.4;
+        float hfade = 0.45 + 0.55 * clamp(f / (hgt * 0.8), 0.0, 1.0);
+        ink = max(ink, line(hh, 0.45) * shade * 0.75 * hfade * step(0.12, hash2(vec2(floor((q.x * 0.9 - q.y * 0.9) / 2.4), c.x))));
+        // 向光面：山脊旁稀疏的短笔
+        float lt = inside * (1.0 - step(pk + 0.8, q.x)) * step(0.55, hash2(vec2(floor(q.y / 2.6), c.x + c.y)));
+        ink = max(ink, line(abs(fract(q.x / 2.6) - 0.5) * 2.6, 0.4) * lt * 0.45 * ss(0.5, 0.0, abs(q.x - pk) / (w + 1.0)));
+        // 轮廓：山顶折线，不画山脚
+        float od = (f - top) * 0.62;
+        ink = max(ink, line(od, 1.0) * step(0.0, tm + 0.04) * step(-1.0, f) * step(q.y, 1.0));
+        ink = max(ink, line(segD(q, vec2(pk, -(t2 > t1 ? hg2 : hgt)), vec2(pk + w * 0.12, -(t2 > t1 ? hg2 : hgt) * 0.15)), 0.7) * 0.8 * step(0.0, tm));   // 山脊线
+      }
+    }
+    // 河流画在山上面，源头渐显
+    float rva = ss(0.0, 0.34, rw) * ss(-1.0, 2.0, s);
+    float rvIn = ss(rwid + 0.5, rwid - 0.4, rd) * rva;
+    col = mix(col, vec3(0.66, 0.71, 0.62), rvIn * 0.8);
+    ink *= 1.0 - rvIn;
+    ink = max(ink, line(rd - rwid, 1.0) * 0.9 * rva);
+    // 道路：虚线，在小镇附近收住
+    float rdry = ss(1.5, 3.5, rd - rwid);
+    ink = max(ink, line(rdist, 1.6) * step(0.4, fract(ru / 9.0)) * 1.0 * ss(7.0, 14.0, tdist) * rdry * ss(0.0, 4.0, s));
+    // 树林：针叶和阔叶两种，查3x3格避免被格子切掉
+    float freg = N(p + 400.0, 600.0).g;
+    if (freg > 0.7 - FOREST * 0.2 && dsp > band * 0.6 + 8.0 && s > 16.0 && rd > 8.0 && rdist > 9.0 && tdist > 22.0) {
+      vec2 gt = vec2(13.0, 12.0), ct0 = floor(p / gt);
+      float conif = ss(0.45, 0.55, N(p + 220.0, 340.0).r);
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 ct = ct0 + vec2(float(i), float(j));
+        if (hash2(ct + 9.0) > 0.78) continue;
+        vec2 tp = (ct + 0.5 + 0.3 * (vec2(hash2(ct), hash2(ct + 1.0)) - 0.5)) * gt;
+        vec2 q = p - tp;
+        if (abs(q.x) > 6.0 || q.y < -9.0 || q.y > 6.0) continue;
+        float d;
+        if (hash2(ct + 21.0) < conif) {
+          d = min(min(segD(q, vec2(0.0, -7.0), vec2(-3.2, -1.5)), segD(q, vec2(0.0, -7.0), vec2(3.2, -1.5))),
+                  min(segD(q, vec2(-3.2, -1.5), vec2(3.2, -1.5)), segD(q, vec2(0.0, -1.5), vec2(0.0, 3.0))));
+        } else {
+          d = min(abs(length(q - vec2(0.0, -2.0)) - 3.6), segD(q, vec2(0.0, 1.6), vec2(0.0, 5.0)));
+          col = mix(col, vec3(0.62, 0.62, 0.36), ss(3.6, 2.6, length(q - vec2(0.0, -2.0))) * 0.18);
+        }
+        ink = max(ink, line(d, 0.75));
+      }
+    }
+    // 小镇：路的两端，四五座小房子，首府多一座塔；旁边一行地名
+    for (int k = 0; k < 7; k++) {
+      vec4 r = uObj[k];
+      if (r.x < -1000.0) continue;
+      for (int e = 0; e < 2; e++) {
+        vec2 tpos = e == 0 ? r.xy : r.zw;
+        vec2 tq = p - tpos;
+        if (abs(tq.x) > 58.0 || abs(tq.y) > 26.0) continue;
+        if (dupTown(tpos, k)) continue;
+        float sd = hash2(tpos), cap = step(0.55, sd);
+        ink *= 1.0 - ss(26.0, 20.0, length(tq * vec2(0.8, 1.2))) * 0.8;      // 镇里不画别的
+        for (int m = 0; m < 5; m++) {
+          float fm = float(m);
+          vec2 hp = vec2((fm - 2.0) * 7.5 + (hash2(tpos + fm) - 0.5) * 4.0, (hash2(tpos + fm + 9.0) - 0.5) * 9.0 + 1.0);
+          vec2 q = tq - hp;
+          float bw = 2.8 + 1.4 * hash2(tpos + fm + 3.0);
+          float body = max(abs(q.x) - bw, abs(q.y - 2.0) - 2.6);
+          float roof = max(abs(q.x) * 0.9 + (q.y + 0.6), -(q.y + 0.6)) - bw - 0.6;
+          col = mix(col, PARCH, ss(0.4, -0.4, min(body, roof)));
+          ink *= 1.0 - ss(0.4, -0.4, min(body, roof));
+          col = mix(col, vec3(0.75, 0.42, 0.30), ss(0.5, -0.5, roof) * 0.65);
+          ink = max(ink, max(line(body, 0.7), line(roof, 0.7)));
+        }
+        if (cap > 0.5) {
+          vec2 q = tq - vec2(0.0, -6.0);
+          float tw = max(abs(q.x) - 3.0, abs(q.y) - 8.0);
+          float cren = step(0.5, fract(q.x / 2.0)) * step(-9.5, q.y) * step(q.y, -7.5) * step(abs(q.x), 3.2);
+          col = mix(col, PARCH, ss(0.4, -0.4, tw));
+          ink *= 1.0 - ss(0.4, -0.4, tw);
+          ink = max(ink, max(line(tw, 0.8), cren * 0.8));
+          ink = max(ink, line(segD(tq, vec2(0.0, -16.0), vec2(0.0, -22.0)), 0.6));
+          col = mix(col, vec3(0.7, 0.25, 0.2), ss(0.5, -0.5, max(abs(tq.x - 2.5) - 2.5, abs(tq.y + 20.0) - 1.4)) * 0.8);
+        }
+        // 教堂：小镇一侧的尖顶（首府有塔，其余多半有教堂）
+        if (cap < 0.5 && hash2(tpos + 77.0) > 0.3) {
+          vec2 q = tq - vec2(hash2(tpos + 78.0) > 0.5 ? 22.0 : -22.0, 1.0);
+          float nave = max(abs(q.x) - 3.4, abs(q.y - 0.6) - 2.4);
+          float tow = max(abs(q.x - 0.0) - 1.5, abs(q.y + 4.5) - 4.0);
+          float spire = min(segD(q, vec2(-1.8, -8.5), vec2(0.0, -13.5)), segD(q, vec2(1.8, -8.5), vec2(0.0, -13.5)));
+          float sh2 = min(nave, tow);
+          col = mix(col, PARCH, ss(0.4, -0.4, sh2));
+          ink *= 1.0 - ss(0.4, -0.4, sh2);
+          ink = max(ink, max(line(sh2, 0.7), line(min(spire, segD(q, vec2(-1.8, -8.5), vec2(1.8, -8.5))), 0.7)));
+          ink = max(ink, line(min(segD(q, vec2(0.0, -13.5), vec2(0.0, -16.5)), segD(q, vec2(-1.2, -15.2), vec2(1.2, -15.2))), 0.6));
+        }
+      }
+    }
+  }
+  // 标题框（左上）
+  {
+    vec2 tl = vec2(uSafe.w + 34.0, uSafe.x + 28.0), cs = vec2(230.0, 66.0);
+    vec2 q = p - tl, hb = cs * 0.5;
+    float bd = sdBox(q - hb, hb);
+    float clr = ss(8.0, 2.0, bd);
+    if (bd < 12.0) {
+      ink *= 1.0 - clr; keep *= 1.0 - clr;
+      col = mix(col, PARCH * 0.97 * (1.0 - 0.04 * N(p, 50.0).r), clr * 0.92);
+      ink = max(ink, line(bd, 1.6));
+      ink = max(ink, line(bd + 5.0, 0.8));
+      vec2 qa = abs(q - hb);
+      ink = max(ink, line(length(qa - (hb - vec2(5.0))) - 3.2, 0.8));
+      // 纯装饰：中间一轮太阳，两侧对称的卷草，两端小菱形
+      vec2 cq = q - hb;
+      float rr = length(cq), aa = atan(cq.y, cq.x);
+      ink = max(ink, line(rr - 8.5, 0.9));
+      ink = max(ink, line(rr - 4.8, 0.6) * 0.7);
+      float ri = floor(aa / 0.3927 + 0.5);
+      float rl = mod(ri, 2.0) < 0.5 ? 21.0 : 16.0;
+      float rtk = abs(fract(aa / 0.3927 + 0.5) - 0.5) * rr * 0.3927;
+      ink = max(ink, line(rtk, 0.7) * step(11.5, rr) * step(rr, rl));
+      float ax = abs(cq.x), wv = 4.5 * sin((ax - 30.0) * 0.13) * exp(-(ax - 30.0) * 0.012);
+      float fl = step(30.0, ax) * step(ax, 94.0);
+      ink = max(ink, max(line(cq.y - wv, 0.8), line(cq.y + wv, 0.8)) * fl);
+      ink = max(ink, line(length(vec2(ax - 97.0, cq.y)) - 2.6, 0.8));
+      ink = max(ink, line(abs(ax - 27.0) + abs(cq.y) - 3.0, 0.7) * step(ax, 31.0));
+    }
+  }
+  // 比例尺（左下）
+  {
+    vec2 sb = vec2(uSafe.w + 70.0, uRes.y - uSafe.z - 54.0);
+    vec2 q = p - sb;
+    float bd = sdBox(q - vec2(88.0, -2.0), vec2(104.0, 22.0));
+    float clr = ss(6.0, 1.0, bd);
+    if (bd < 10.0) {
+      ink *= 1.0 - clr; keep *= 1.0 - clr;
+      col = mix(col, PARCH * 0.97, clr * 0.9);
+      float bar = sdBox(q - vec2(84.0, 0.0), vec2(84.0, 3.0));
+      float seg = mod(floor(q.x / 42.0), 2.0);
+      col = mix(col, INK, ss(0.4, -0.4, bar) * seg * 0.85);
+      ink = max(ink, line(bar, 0.8));
+      ink = max(ink, line(abs(fract(q.x / 42.0 + 0.5) - 0.5) * 42.0, 0.7) * step(q.y, 3.0) * step(-8.0, q.y) * step(-1.0, q.x) * step(q.x, 169.0));
+      // 只有刻度：细分小格 + 中央一个小菱形
+      ink = max(ink, line(abs(fract(q.x / 8.4 + 0.5) - 0.5) * 8.4, 0.5) * 0.7 * step(-6.0, q.y) * step(q.y, -3.0) * step(-1.0, q.x) * step(q.x, 169.0));
+      ink = max(ink, line(abs(q.x - 84.0) + abs(q.y + 14.0) - 3.2, 0.7));
+      ink = max(ink, line(q.y + 14.0, 0.5) * 0.7 * step(abs(q.x - 84.0), 62.0) * step(6.0, abs(q.x - 84.0)));
+    }
+  }
+  // 罗盘（右下角，地图边上）
+  if (ROSE > 0.5) {
+    vec2 q = p - rc;
+    float r = length(q), a = atan(q.y, q.x);
+    if (r < 108.0) {
+      float clr = ss(104.0, 92.0, r);
+      ink *= 1.0 - clr; keep *= 1.0 - clr; col = mix(col, PARCH * 0.97, clr * 0.85);
+      float t1 = abs(fract(a / 1.5708 + 0.5) - 0.5) * 2.0;
+      float t2 = abs(fract((a - 0.7854) / 1.5708 + 0.5) - 0.5) * 2.0;
+      float star = r - max(mix(72.0, 9.0, pow(t1, 0.55)), mix(42.0, 9.0, pow(t2, 0.55)));
+      float fillS = ss(0.5, -0.5, star);
+      float half1 = step(0.5, fract(a / 0.7854));
+      col = mix(col, mix(PARCH, INK, 0.75), fillS * half1 * 0.85);
+      ink = max(ink, line(star, 0.8));
+      ink = max(ink, line(r - 52.0, 0.7) * 0.8);
+      ink = max(ink, line(r - 56.0, 0.5) * 0.6);
+      // 外圈刻度
+      float tk = abs(fract(a / (6.2832 / 64.0) + 0.5) - 0.5) * r * (6.2832 / 64.0);
+      ink = max(ink, line(tk, 0.5) * step(56.0, r) * step(r, 62.0) * 0.7);
+      float tk2 = abs(fract(a / (6.2832 / 16.0) + 0.5) - 0.5) * r * (6.2832 / 16.0);
+      ink = max(ink, line(tk2, 0.7) * step(56.0, r) * step(r, 66.0));
+      // 北字
+      vec2 nq = q - vec2(0.0, -92.0);
+      float nd = min(min(segD(nq, vec2(-4.0, 6.0), vec2(-4.0, -6.0)), segD(nq, vec2(4.0, 6.0), vec2(4.0, -6.0))), segD(nq, vec2(-4.0, -6.0), vec2(4.0, 6.0)));
+      ink = max(ink, line(nd, 1.0));
+      ink = max(ink, line(segD(q, vec2(0.0, -74.0), vec2(0.0, -84.0)), 0.8));
+    }
+  }
+  col = mix(col, INK, ink * 0.85);
+  // 折痕：三道，有些地方断开
+  {
+    vec3 fd3 = vec3(p.x - uRes.x * 0.34, p.x - uRes.x * 0.67, p.y - uRes.y * 0.52) + (N(p, 180.0).r - 0.5) * 6.0;
+    float f = fd3.x;
+    if (abs(fd3.y) < abs(f)) f = fd3.y;
+    if (abs(fd3.z) < abs(f)) f = fd3.z;
+    float fseg = ss(0.28, 0.5, N(p + 30.0, 230.0).g);
+    col *= 1.0 - 0.14 * exp(-f * f / 1.2) * fseg;
+    col *= 1.0 - 0.05 * ss(0.0, -7.0, f) * ss(-7.0, -2.0, f) * fseg;
+    col += 0.05 * exp(-(f - 2.4) * (f - 2.4) / 3.0) * fseg;
+  }
+  // 霉斑：零零星星的褐色点
+  {
+    vec2 fc = floor(p / 80.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = fc + vec2(float(i), float(j));
+      if (hash2(c + 50.0) > 0.3) continue;
+      vec2 sp = (c + vec2(hash2(c + 51.0), hash2(c + 52.0))) * 80.0;
+      float r = 2.5 + 8.0 * hash2(c + 53.0);
+      float d = length(p - sp) + (N(p, 10.0).r - 0.5) * r * 0.8;
+      col = mix(col, vec3(0.62, 0.38, 0.16), ss(r, r * 0.3, d) * 0.26 * (0.5 + hash2(c + 54.0)));
+    }
+    col = mix(col, vec3(0.55, 0.34, 0.15), ss(0.84, 0.9, N(p, 11.0).a) * 0.3);
+  }
+  // 茶渍：一圈水痕
+  {
+    vec2 tc = uRes * vec2(0.74, 0.3);
+    float d = length(p - tc) + (N(p, 60.0).r - 0.5) * 12.0;
+    col = mix(col, vec3(0.62, 0.42, 0.2), (line(d - 92.0, 3.0) * 0.14 + ss(92.0, 0.0, d) * 0.04));
+  }
+  // 烧边：边缘焦黄，最外圈发黑
+  {
+    float e = min(min(p.x, uRes.x - p.x), min(p.y, uRes.y - p.y));
+    float we = e + (N(p, 80.0).r - 0.5) * 32.0 + (N(p, 17.0).g - 0.5) * 8.0;
+    col = mix(col, vec3(0.42, 0.26, 0.11), ss(44.0, 0.0, we) * 0.36);
+    col = mix(col, vec3(0.2, 0.11, 0.05), ss(6.0, -4.0, we) * 0.6);
+  }
+  col *= 1.0 + grain(p) * 0.04;
+  return vec4(col, step(s, 0.0) * keep);
+}
+
+// 在 col 上盖一笔墨
+void inkOn(inout vec3 col, float a) { col = mix(col, INK, clamp(a, 0.0, 1.0) * 0.9); }
+
+vec3 live(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  vec4 so = uObj[40], co = uObj[41], ca = uObj[42];
+  if (uRipN > 0 && ss(-4.0, -18.0, field(p)) > 0.3) {                                   // 光标划过海面：墨线画的水环，向外扩散、渐渐淡去
+    float rp = curRipple(p);                                     // 只在浪峰处淡淡洇一点墨，不画成一圈圈的线
+    col = mix(col, INK, ss(0.03, 0.22, rp) * 0.16 * ss(-4.0, -18.0, field(p)));
+  }
+  // 帆船
+  if (so.x > -1000.0 && so.w > 0.01 && abs(p.x - so.x) < 48.0 && abs(p.y - so.y) < 36.0) {
+    vec3 c0 = col;
+    vec2 q = p - so.xy;
+    q.y -= sin(uTime * 1.4 + so.x) * 0.8;
+    q = rot(q, sin(uTime * 1.1 + so.y) * 0.04 * so.z);
+    q.x *= abs(so.z) < 0.2 ? (so.z < 0.0 ? -0.2 : 0.2) : so.z;                 // 掉头时船身先收窄再翻过去（so.z 在 -1~1 之间缓动），不是一下子镜像
+    // 尾迹：断断续续的浪纹，渐隐
+    float wake = line(q.y - 6.0 - 0.9 * sin(q.x * 0.35 + uTime * 2.0), 0.55) * ss(-36.0, -15.0, q.x) * ss(-8.0, -13.0, q.x);
+    wake += line(q.y - 8.5 - 0.9 * sin(q.x * 0.3 + uTime * 1.6 + 2.0), 0.5) * ss(-30.0, -16.0, q.x) * ss(-8.0, -13.0, q.x) * 0.7;
+    wake *= ss(0.30, 0.56, N(p + vec2(uTime * 4.0, 0.0), 14.0).r) * ss(-2.0, -16.0, field(p));   // 尾迹只留在海面，岸线长过来就消失
+    inkOn(col, wake * 0.6);
+    inkOn(col, line(length((q - vec2(12.0, 5.5)) * vec2(0.7, 1.5)) - 4.0, 0.5) * step(4.5, q.y) * 0.5);
+    // 船帆
+    float s1 = max(abs(q.x + 5.0) - (3.8 + 1.5 * sin(clamp((q.y + 17.0) / 11.0, 0.0, 1.0) * 3.14)), abs(q.y + 11.5) - 5.5);
+    float s2 = max(abs(q.x - 5.0) - (3.6 + 1.4 * sin(clamp((q.y + 13.0) / 8.0, 0.0, 1.0) * 3.14)), abs(q.y + 9.0) - 4.0);
+    col = mix(col, vec3(0.97, 0.92, 0.78), (ss(0.4, -0.4, s1) + ss(0.4, -0.4, s2)) * 0.95);
+    inkOn(col, max(line(s1, 0.7), line(s2, 0.7)));
+    inkOn(col, line(abs(fract(q.y / 3.6) - 0.5) * 3.6, 0.3) * 0.4 * step(s1, 0.0));   // 帆上的缝线
+    // 桅杆、绳索、旗
+    float mast = min(segD(q, vec2(-5.0, -18.0), vec2(-5.0, 1.0)), segD(q, vec2(5.0, -13.0), vec2(5.0, 1.0)));
+    mast = min(mast, segD(q, vec2(12.0, -1.0), vec2(17.0, -4.0)));
+    inkOn(col, line(mast, 0.8));
+    inkOn(col, line(min(segD(q, vec2(-5.0, -18.0), vec2(-11.0, 0.0)), segD(q, vec2(5.0, -13.0), vec2(12.0, -1.0))), 0.35) * 0.6);
+    float fl = 0.7 * sin(uTime * 3.4 + so.x) + 0.3 * sin(uTime * 5.3 + so.x * 2.0);   // 旗子：两层慢摆
+    col = mix(col, vec3(0.72, 0.25, 0.2), ss(0.5, -0.5, segD(q, vec2(-5.0, -17.5), vec2(-10.0, -17.0 + fl)) - 1.0) * 0.85);
+    // 船身
+    float hull = max(abs(q.x) - (11.0 - (q.y + 1.0) * 1.5 + step(0.0, q.x) * (1.0 - q.y * 0.3)), abs(q.y - 2.0) - 3.0);
+    col = mix(col, INK * 1.1, ss(0.4, -0.4, hull) * 0.8);
+    inkOn(col, line(hull, 0.8));
+    col = mix(col, vec3(0.9, 0.78, 0.5), ss(0.4, -0.4, max(abs(q.x) - 7.0, abs(q.y - 0.2) - 0.4)) * 0.8);   // 舷线
+    col = mix(c0, col, so.w);                                                 // 整艘船（含尾迹）统一淡入淡出
+  }
+  // 海怪：三个脊背拱出水面，一个脑袋，水圈一圈圈散开
+  if (co.x > -1000.0 && co.z > 0.01 && abs(p.x - co.x) < 70.0 && abs(p.y - co.y) < 50.0) {
+    vec3 c1 = col;
+    vec2 q = p - co.xy;
+    q.x *= fract(co.x * 0.013) > 0.5 ? 1.0 : -1.0;
+    float vis = co.z;
+    for (int k = 0; k < 3; k++) {
+      float tt = fract(co.w * 0.16 + float(k) / 3.0);
+      float rad = 8.0 + tt * 40.0;
+      inkOn(col, line(length(q * vec2(1.0, 2.4)) - rad, 0.6) * (1.0 - tt) * vis * 0.55 * ss(0.3, 0.55, N(p + float(k) * 40.0, 22.0).r));
+    }
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float hx = -17.0 + fi * 13.0, v = clamp(vis * 1.7 - fi * 0.3, 0.0, 1.0);
+      float hh = 9.0 * v * (0.85 + 0.15 * sin(uTime * 2.0 + fi * 1.7));
+      if (hh < 0.5) continue;
+      vec2 e = vec2((q.x - hx) / 5.8, q.y / -hh);
+      float el = length(e);
+      float inBump = step(q.y, 0.0) * ss(1.0, 0.92, el);
+      col = mix(col, vec3(0.88, 0.80, 0.60), inBump * 0.95);
+      inkOn(col, line((el - 1.0) * 5.0, 0.8) * step(q.y, 0.6));
+      inkOn(col, line((el - 0.62) * 5.0, 0.5) * step(q.y, 0.0) * 0.5);           // 鳞纹
+      inkOn(col, line(length(vec2(q.x - hx, q.y * 2.2)) - 8.0, 0.55) * step(0.0, q.y) * 0.5 * v);   // 拱根水环
+    }
+    float vs = clamp(vis * 1.7 - 0.9, 0.0, 1.0);
+    if (vs > 0.02) {
+      vec2 hc = vec2(25.0, -13.0 * vs);
+      float neck = segD(q, vec2(13.0, 0.0), hc - vec2(1.0, 0.0)) - 1.7;
+      float head = length((q - hc) * vec2(0.22, 0.34)) - 1.0;
+      col = mix(col, vec3(0.88, 0.80, 0.60), ss(0.4, -0.4, min(neck, head)) * 0.95);
+      inkOn(col, line(min(neck, head), 0.8));
+      inkOn(col, ss(1.0, 0.3, length(q - hc - vec2(1.8, -0.6))) * 0.9);        // 眼
+    }
+    col = mix(c1, col, ss(-2.0, -16.0, field(p)));                             // 岸线长过来时海怪和水圈一起消失
+  }
+  // 商队：几只骆驼沿路走，尘土在后面
+  float cvis = floor(ca.w) / 16.0, csp = fract(ca.w) / 0.99;                  // ca.w = 淡入程度 × 16 的整数部分 + 走路快慢的小数部分
+  if (ca.x > -1000.0 && cvis > 0.01 && abs(p.x - ca.x) < 42.0 && abs(p.y - ca.y) < 42.0) {
+    vec3 c2 = col;
+    vec2 dv = vec2(cos(ca.z), sin(ca.z));
+    float fc = dv.x >= 0.0 ? 1.0 : -1.0;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      vec2 q = p - (ca.xy - dv * fi * 8.0);
+      if (abs(q.x) > 9.0 || abs(q.y) > 9.0) continue;
+      q.y += sin(uTime * 5.0 + fi * 1.3) * 0.5 * csp;
+      q.x *= fc;
+      float body = length((q - vec2(0.0, -3.2)) * vec2(0.29, 0.55)) - 1.0;
+      float hump = length(q - vec2(0.6, -5.6)) - 1.3;
+      float neck = segD(q, vec2(3.0, -3.6), vec2(4.7, -6.6)) - 0.55;
+      float head = length((q - vec2(5.4, -6.9)) * vec2(0.7, 1.1)) - 1.2;
+      float sw = sin(uTime * 5.0 + fi) * csp * 1.3;
+      float legs = min(min(segD(q, vec2(-2.0, -2.0), vec2(-2.0 + sw, 1.8)), segD(q, vec2(-1.0, -2.0), vec2(-1.0 - sw, 1.8))),
+                       min(segD(q, vec2(1.6, -2.0), vec2(1.6 - sw, 1.8)), segD(q, vec2(2.6, -2.0), vec2(2.6 + sw, 1.8)))) - 0.3;
+      float sh = min(min(body, hump), min(neck, head));
+      col = mix(col, col * 0.8, ss(1.0, 0.0, length((q - vec2(0.0, 2.4)) * vec2(0.25, 0.9)) - 1.0) * 0.35);   // 脚下影子
+      col = mix(col, INK * 1.15, max(ss(0.5, -0.4, sh), ss(0.5, -0.4, legs)) * 0.9);
+    }
+    for (int k = 0; k < 3; k++) {
+      vec2 pf = ca.xy - dv * (32.0 + float(k) * 7.0) + vec2(0.0, -2.0 - float(k) * 1.5 + sin(uTime * 2.0 + float(k)) * 0.6);
+      inkOn(col, line(length(p - pf) - 1.4 - float(k) * 0.7, 0.45) * (0.42 - 0.11 * float(k)) * csp);
+    }
+    col = mix(c2, col, cvis);
+  }
+  // 海鸥：墨线两笔翅膀，拍几下就滑翔一会儿（objects 43~45）
+  for (int gi = 0; gi < 3; gi++) {
+    vec4 gb = uObj[43 + gi];
+    vec2 d = p - gb.xy;
+    float gv = fract(gb.w) / 0.99;
+    if (gb.x < -1000.0 || gv < 0.01 || abs(d.x) > 18.0 || abs(d.y) > 18.0) continue;
+    float gph = float(gi) * 2.7;
+    vec2 q = rot(d, -gb.z);
+    float burst = ss(-0.2, 0.35, sin(uTime * 0.6 + gph)), gf = mix(0.25, sin(uTime * 8.0 + gph * 3.0), burst);
+    float sp = 2.2 + 3.6 * abs(gf);
+    col *= 1.0 - 0.06 * ss(4.0, 0.0, length((rot(d - vec2(4.0, 7.0), -gb.z)) / vec2(1.0, 0.5 + sp * 0.2))) * gv * (1.0 - uNight);
+    float wing = min(segD(q, vec2(0.4, 0.0), vec2(-1.6, sp * 1.2)), segD(q, vec2(0.4, 0.0), vec2(-1.6, -sp * 1.2)));
+    float gd = min(wing - 0.15, segD(q, vec2(-2.4, 0.0), vec2(1.8, 0.0)) - 0.5);
+    inkOn(col, (1.0 - ss(0.0, 0.9, gd)) * gv * 0.9);
+  }
+  // 云影：慢慢飘过，边缘很软
+  {
+    vec2 w = p + vec2(uTime * 6.0, uTime * 2.4);
+    float cs = ss(0.42, 0.85, N(w, 700.0).r * 0.7 + N(w * 1.7, 300.0).g * 0.3);
+    col *= 1.0 - 0.09 * cs * (1.0 - 0.6 * uNight);
+    col = mix(col, col * vec3(0.96, 0.94, 0.9), cs * 0.2);
+  }
+  // 夜里：烛光下的地图。烛火在屏幕右上角外，光从角落往外自然衰减；纸更暗，墨带一点光泽；船灯有亮点
+  if (uNight > 0.01) {
+    float t = uTime;
+    vec2 lc = vec2(uRes.x + 50.0, -40.0) + vec2(sin(t * 1.7) + 0.6 * sin(t * 4.1), cos(t * 1.3) * 0.7) * 2.5;
+    float fl = 0.92 + 0.05 * sin(t * 6.0 + sin(t * 2.3) * 2.0) + 0.015 * sin(t * 13.0) + 0.08 * (N(vec2(t * 7.0, 3.0), 128.0).r - 0.5);   // 烛火：更慢、更柔
+    float R = length(uRes) * 0.55;
+    float dl = length(p - lc) / R;
+    float lamp = 1.0 / (1.0 + 4.5 * dl * dl) * fl;
+    vec3 n = col * mix(vec3(0.13, 0.125, 0.18), vec3(1.05, 0.80, 0.52), lamp);
+    // 墨迹微微反光：墨处亮度低，光越强越亮，随火苗闪
+    float lum = dot(col, vec3(0.3, 0.59, 0.11));
+    float inkM = ss(0.46, 0.3, lum);
+    float sheen = ss(0.5, 0.85, N(p + 33.0, 90.0).b) * 0.7 + 0.3 * ss(0.4, 0.8, N(p, 28.0).a);
+    n += inkM * sheen * lamp * lamp * vec3(0.55, 0.38, 0.2) * (0.8 + 0.4 * sin(t * 3.0 + p.x * 0.02));
+    // 小镇的灯、船灯、营火
+    float gl = 0.0;
+    for (int k = 0; k < 7; k++) {
+      vec4 r = uObj[k];
+      if (r.x < -1000.0) continue;
+      for (int e = 0; e < 2; e++) {
+        vec2 dd = p - (e == 0 ? r.xy : r.zw) - vec2(0.0, -4.0);
+        float d = dot(dd, dd);
+        if (d < 1600.0) gl += exp(-d / 70.0) * (0.35 + 0.15 * sin(t * 4.0 + float(k) * 3.0 + float(e) * 5.0));
+      }
+    }
+    if (so.x > -1000.0 && so.w > 0.01) {
+      // 帆船：桅顶灯和船尾灯，各一个十字星芒，船下一道碎光
+      for (int k = 0; k < 2; k++) {
+        vec2 dd = p - so.xy - (k == 0 ? vec2(-9.0 * so.z, -3.0) : vec2(-5.0 * so.z, -18.0));
+        float fk = 0.75 + 0.25 * sin(t * (5.0 + float(k) * 2.3) + float(k) * 2.0);
+        float spike = exp(-dd.x * dd.x / 0.6 - abs(dd.y) / 5.0) + exp(-dd.y * dd.y / 0.6 - abs(dd.x) / 5.0);
+        gl += (exp(-dot(dd, dd) / (k == 0 ? 40.0 : 14.0)) * 0.7 + spike * 0.6) * fk * so.w;
+        if (k == 0) {
+          float rf = exp(-dd.x * dd.x / 5.0) * ss(2.0, 6.0, dd.y) * ss(26.0, 8.0, dd.y) * ss(0.35, 0.65, fract(dd.y * 0.35 - t * 0.6 + N(p, 12.0).r)) * ss(1.0, 0.8, fract(dd.y * 0.35 - t * 0.6 + N(p, 12.0).r));
+          gl += rf * 0.35 * fk * so.w * ss(-2.0, -16.0, field(p));
+        }
+      }
+    }
+    if (ca.x > -1000.0 && cvis > 0.01) {
+      vec2 dd = p - ca.xy - vec2(12.0 * (ca.z > 1.57 || ca.z < -1.57 ? -1.0 : 1.0), -2.0);
+      float ff = 0.75 + 0.25 * sin(t * 11.0) * sin(t * 7.3);
+      gl += exp(-dot(dd, dd) / 90.0) * ff * 1.1 * cvis;
+      float flame = length(vec2(dd.x * 1.3, (dd.y + 2.0 + sin(t * 13.0) * 0.6) * 0.5)) - 1.6;
+      n = mix(n, vec3(1.0, 0.78, 0.3), ss(0.6, -0.4, flame) * 0.9 * ss(0.3, 0.6, uNight) * cvis);
+    }
+    n += gl * vec3(1.0, 0.62, 0.22) * 0.55;
+    col = mix(col, n, uNight);
+  }
+  return col;
+}
+`,
+  // 重新铺设：城镇 -> 道路 -> 山脊 -> 河流
+  build() {
+    const S = (x, y) => FB ? sampleArr(FB.s, x, y) : 999;
+    const st = Array.from({ length: 40 }, () => NONE.slice());
+    this.roads = []; if (this.lastCar && this.carVis > 0.05) this.ghost = { o: this.lastCar.slice(), v: this.carVis }; this.carVis = 0; this.car = null;
+    if (!FB) { this.stat = st; return; }
+    const x0 = SAFE.l + 50, x1 = W - SAFE.r - 50, y0 = SAFE.t + 50, y1 = H - SAFE.b - 50;
+    const rcx = W - SAFE.r - 130, rcy = H - SAFE.b - 120;
+    const cand = [];
+    for (let iy = 0; y0 + iy * 64 < y1; iy++) for (let ix = 0; x0 + ix * 64 < x1; ix++) {
+      const px = x0 + ix * 64 + (hash2(ix, iy, 11) - 0.5) * 52, py = y0 + iy * 64 + (hash2(ix, iy, 12) - 0.5) * 52;
+      const s = S(px, py);
+      if (s < 42) continue;
+      if (Math.hypot(px - rcx, py - rcy) < 120) continue;
+      if (px < SAFE.l + 300 && py < SAFE.t + 120) continue;          // 标题框
+      if (px < SAFE.l + 290 && py > H - SAFE.b - 120) continue;      // 比例尺
+      cand.push({ x: px, y: py, s, r: hash2(ix, iy, 13) });
+    }
+    // 小镇
+    const towns = [];
+    for (const c of cand.slice().sort((a, b) => a.r - b.r)) {
+      if (towns.length >= 6) break;
+      if (towns.every(t => Math.hypot(t.x - c.x, t.y - c.y) > 150)) towns.push(c);
+    }
+    // 道路：由近到远连成一张网（并查集），再补一条环线
+    const edges = [];
+    for (let i = 0; i < towns.length; i++) for (let j = i + 1; j < towns.length; j++) edges.push([i, j, Math.hypot(towns[i].x - towns[j].x, towns[i].y - towns[j].y)]);
+    edges.sort((a, b) => a[2] - b[2]);
+    const par = towns.map((_, i) => i);
+    const find = i => par[i] === i ? i : (par[i] = find(par[i]));
+    const okRoad = (a, b, k) => {
+      const dx = b.x - a.x, dy = b.y - a.y, bd = bendOf(k);
+      const cx = (a.x + b.x) / 2 - dy * bd, cy = (a.y + b.y) / 2 + dx * bd;
+      for (let i = 1; i < 8; i++) {
+        const u = i / 8, v = 1 - u;
+        if (S(v * v * a.x + 2 * u * v * cx + u * u * b.x, v * v * a.y + 2 * u * v * cy + u * u * b.y) < 10) return false;
+      }
+      return true;
+    };
+    const used = new Set();
+    for (const pass of [0, 1]) for (const [i, j, d] of edges) {
+      if (this.roads.length >= 7 || d > 540 || used.has(i + '-' + j)) continue;
+      if (pass === 0 && find(i) === find(j)) continue;
+      if (pass === 1 && this.roads.length >= Math.min(7, towns.length)) break;
+      const k = this.roads.length;
+      if (!okRoad(towns[i], towns[j], k)) continue;
+      par[find(i)] = find(j); used.add(i + '-' + j);
+      this.roads.push({ ax: towns[i].x, ay: towns[i].y, bx: towns[j].x, by: towns[j].y, len: d, k });
+      st[k] = [towns[i].x, towns[i].y, towns[j].x, towns[j].y];
+    }
+    // 山脉：挑内陆深处，三段折线
+    const ranges = [];
+    for (const c of cand.slice().sort((a, b) => (b.s + b.r * 70) - (a.s + a.r * 70))) {
+      if (ranges.length >= 4 || c.s < 62) continue;
+      if (ranges.some(r => Math.hypot(r.cx - c.x, r.cy - c.y) < 250)) continue;
+      if (towns.some(t => Math.hypot(t.x - c.x, t.y - c.y) < 90)) continue;
+      let a = hash2(c.x | 0, c.y | 0, 21) * Math.PI;
+      const pts = [{ x: c.x - Math.cos(a) * 120, y: c.y - Math.sin(a) * 120 }];
+      for (let j = 0; j < 3; j++) { a += (hash2(c.x | 0, j, 22) - 0.5) * 0.9; const q = pts[j]; pts.push({ x: q.x + Math.cos(a) * 80, y: q.y + Math.sin(a) * 80 }); }
+      const ri = ranges.length;
+      for (let j = 0; j < 3; j++) if (S(pts[j].x, pts[j].y) >= 28 && S(pts[j + 1].x, pts[j + 1].y) >= 28) st[28 + ri * 3 + j] = [pts[j].x, pts[j].y, pts[j + 1].x, pts[j + 1].y];
+      ranges.push({ cx: c.x, cy: c.y, pts });
+    }
+    // 河流：从山脊中部沿场的下坡走向海，顺着滚动方向微微弯
+    for (let ri = 0; ri < Math.min(3, ranges.length); ri++) {
+      const pts = ranges[ri].pts;
+      let x = (pts[1].x + pts[2].x) / 2, y = (pts[1].y + pts[2].y) / 2;
+      if (S(x, y) < 28) continue;
+      let dx = hash2(ri, 31, 5) - 0.5, dy = hash2(ri, 32, 5) - 0.5;
+      for (let j = 0; j < 7; j++) {
+        const h = 14, gx = S(x + h, y) - S(x - h, y), gy = S(x, y + h) - S(x, y - h), gl = Math.hypot(gx, gy);
+        let nx = gl > 0.05 ? -gx / gl : dx, ny = gl > 0.05 ? -gy / gl : dy;
+        const m = (hash2(ri * 10 + j, 33, 5) - 0.5) * 1.0;
+        nx = dx * 0.4 + nx * 0.6 - ny * m * 0.5; ny = dy * 0.4 + ny * 0.6 + nx * m * 0.5;
+        const l = Math.hypot(nx, ny) || 1; dx = nx / l; dy = ny / l;
+        const ex = x + dx * 46, ey = y + dy * 46;
+        st[7 + ri * 7 + j] = [x, y, ex, ey];
+        x = ex; y = ey;
+        if (S(x, y) < 3) break;
+      }
+    }
+    this.stat = st;
+    cacheOK = false;
+  },
+  seaPoint(depth, avoid) {
+    for (let i = 0; i < 90; i++) {
+      const x = SAFE.l + 50 + Math.random() * (W - SAFE.l - SAFE.r - 100), y = SAFE.t + 50 + Math.random() * (H - SAFE.t - SAFE.b - 100);
+      if (curS(x, y) < -depth && (!avoid || Math.hypot(x - avoid.x, y - avoid.y) > avoid.d)) return { x, y };
+    }
+    return null;
+  },
+  init() { this._wait = 6; },
+  onField() { this.build(); },
+  onResize() { this.build(); },
+  onSeed() { this.ship = null; this.mon = null; },
+  step(dt, t) {
+    if (!FB) return;
+    // 帆船：在海里慢慢游，前面快碰岸就转弯；岸线长到脚下（curS 过高）就淡出，到远处海面再淡入
+    let sh = this.ship;
+    if (!sh) {
+      const q = this.seaPoint(60) || this.seaPoint(48);
+      sh = this.ship = q ? { x: q.x, y: q.y, a: Math.random() * 6.28, face: 1, fz: 1, vis: 0, lost: false } : null;
+    } else {
+      if (curS(sh.x, sh.y) > -14) sh.lost = true;
+      if (sh.lost) {
+        sh.vis -= 2.2 * dt;
+        if (sh.vis <= 0) {
+          sh.vis = 0;
+          const q = this.seaPoint(70) || this.seaPoint(48);
+          if (q) { sh.x = q.x; sh.y = q.y; sh.a = Math.random() * 6.28; sh.lost = false; }
+        }
+      } else sh.vis = Math.min(1, sh.vis + 0.5 * dt);
+      if (!sh.lost) {
+        const probe = a => {
+          const x = sh.x + Math.cos(a) * 52, y = sh.y + Math.sin(a) * 52;
+          return (x < SAFE.l + 30 || x > W - SAFE.r - 30 || y < SAFE.t + 30 || y > H - SAFE.b - 30) ? 99 : curS(x, y);
+        };
+        if (probe(sh.a) > -26) {
+          let best = 0, bv = 1e9;
+          for (const da of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.4]) { const v = probe(sh.a + da); if (v < bv) { bv = v; best = da; } }
+          sh.a += Math.sign(best || 1) * Math.min(Math.abs(best), 1.2 * dt);
+        } else sh.a += Math.sin(t * 0.4 + sh.x * 0.01) * 0.12 * dt;
+        const mo = this.mon;                                           // 海怪冒头时，船悄悄绕开
+        if (mo && mo.on) { const dx = sh.x - mo.x, dy = sh.y - mo.y, d = Math.hypot(dx, dy); if (d < 160 && d > 1) { const aw = Math.atan2(dy, dx); sh.a += Math.atan2(Math.sin(aw - sh.a), Math.cos(aw - sh.a)) * (1 - d / 160) * 0.9 * dt; } }
+      }
+      if (sh.vis > 0) { sh.x += Math.cos(sh.a) * 14 * dt; sh.y += Math.sin(sh.a) * 14 * dt; }
+      const c = Math.cos(sh.a);
+      if (c > 0.25) sh.face = 1; else if (c < -0.25) sh.face = -1;
+      sh.fz += (sh.face - sh.fz) * Math.min(1, dt * 2.2);
+    }
+    // 海怪：隔一阵在深海冒头，夜里更勤
+    let m = this.mon;
+    if (!m) m = this.mon = { x: 0, y: 0, age: 0, on: false, wait: 5 + Math.random() * 8, fade: 1 };
+    if (!m.on) {
+      m.wait -= dt;
+      if (m.wait <= 0) {
+        const q = this.seaPoint(60, sh && { x: sh.x, y: sh.y, d: 140 });
+        if (q) { m.on = true; m.age = 0; m.x = q.x; m.y = q.y; } else m.wait = 5;
+      }
+    } else {
+      m.age += dt;
+      if (curS(m.x, m.y) > -25) m.fade = Math.max(0, m.fade - 2.2 * dt); else m.fade = Math.min(1, m.fade + 2 * dt);
+      if (m.age > 7 || m.fade <= 0) { m.on = false; m.fade = 1; m.wait = 26 - 14 * Math.min(1, nightNow) + Math.random() * 14; }
+    }
+    const mvis = m.on ? Math.pow(Math.sin(Math.PI * Math.min(m.age / 7, 1)), 0.7) * m.fade : 0;
+    // 商队：在路网上走，到镇里歇一会儿再选一条路；夜里扎营
+    let carObj = NONE;
+    const rs = this.roads;
+    if (rs.length) {
+      let c = this.car;
+      if (!c || !rs[c.k]) c = this.car = { k: (Math.random() * rs.length) | 0, u: Math.random(), dir: 1, pause: 0 };
+      const r = rs[c.k], bd = bendOf(c.k);
+      const cx = (r.ax + r.bx) / 2 - (r.by - r.ay) * bd, cy = (r.ay + r.by) / 2 + (r.bx - r.ax) * bd;
+      const spd = 12 * (1 - Math.min(1, nightNow * 1.6));
+      if (c.pause > 0) c.pause -= dt;
+      else {
+        c.u += c.dir * spd * dt / r.len;
+        if (c.u >= 1 || c.u <= 0) {
+          const ex = c.u >= 1 ? r.bx : r.ax, ey = c.u >= 1 ? r.by : r.ay;
+          const opts = [];
+          rs.forEach((o, i) => {
+            if (Math.hypot(o.ax - ex, o.ay - ey) < 2) opts.push([i, 0, 1]);
+            else if (Math.hypot(o.bx - ex, o.by - ey) < 2) opts.push([i, 1, -1]);
+          });
+          const alt = opts.filter(o => o[0] !== c.k), pick = (alt.length ? alt : opts)[(Math.random() * (alt.length || opts.length)) | 0];
+          if (pick) { c.k = pick[0]; c.u = pick[1]; c.dir = pick[2]; }
+          c.u = Math.min(1, Math.max(0, c.u)); c.pause = 2 + Math.random() * 3;
+        }
+      }
+      const rr = rs[c.k], bd2 = bendOf(c.k);
+      const qx = (rr.ax + rr.bx) / 2 - (rr.by - rr.ay) * bd2, qy = (rr.ay + rr.by) / 2 + (rr.bx - rr.ax) * bd2;
+      const u = c.u, v = 1 - u;
+      const px = v * v * rr.ax + 2 * u * v * qx + u * u * rr.bx, py = v * v * rr.ay + 2 * u * v * qy + u * u * rr.by;
+      const tx = 2 * v * (qx - rr.ax) + 2 * u * (rr.bx - qx), ty = 2 * v * (qy - rr.ay) + 2 * u * (rr.by - qy);
+      const hd = Math.atan2(ty * c.dir, tx * c.dir);
+      const moving = c.pause > 0 || spd < 0.5 ? 0 : 1;
+      c.sp = (c.sp || 0) + (moving - (c.sp || 0)) * Math.min(1, dt * 2.5);                     // 起步 / 停下慢慢过渡
+      c.h = c.h === undefined ? hd : c.h + Math.atan2(Math.sin(hd - c.h), Math.cos(hd - c.h)) * Math.min(1, dt * 2.5);   // 转向也缓动
+      this.carVis = this.ghost ? 0 : Math.min(1, (this.carVis || 0) + 0.5 * dt);
+      carObj = [px, py, c.h, Math.floor(this.carVis * 16) + Math.min(c.sp, 0.99) * 0.99];
+      this.lastCar = carObj;
+    }
+    if (this.ghost) {                                                                         // 路网重排：旧商队原地淡出
+      this.ghost.v -= 2.2 * dt;
+      if (this.ghost.v <= 0) this.ghost = null;
+      else { carObj = this.ghost.o.slice(); carObj[3] = Math.floor(this.ghost.v * 16) + 0.5; }
+    }
+    // 海鸥：在海面上慢慢盘旋滑行，快到岸边就拐开，岸线长过来先淡出
+    if (!this.gulls) this.gulls = [0, 1, 2].map(i => ({ x: 0, y: 0, a: 0, vis: 0, lost: true, ok: false }));
+    const gullObjs = this.gulls.map((g, i) => {
+      if (!g.ok || g.lost) {
+        g.vis = Math.max(0, g.vis - 2.2 * dt);
+        if (g.vis <= 0) { const q = this.seaPoint(70); if (q) { g.x = q.x; g.y = q.y; g.a = Math.random() * 6.28; g.lost = false; g.ok = true; } }
+      } else g.vis = Math.min(1, g.vis + 0.4 * dt);
+      if (g.ok && !g.lost) {
+        if (curS(g.x, g.y) > -20) g.lost = true;
+        const probe = a => { const x = g.x + Math.cos(a) * 46, y = g.y + Math.sin(a) * 46; return (x < SAFE.l + 20 || x > W - SAFE.r - 20 || y < SAFE.t + 20 || y > H - SAFE.b - 20) ? 99 : curS(x, y); };
+        if (probe(g.a) > -30) { let best = 0.8, bv = 1e9; for (const da of [0.6, -0.6, 1.2, -1.2]) { const v = probe(g.a + da); if (v < bv) { bv = v; best = da; } } g.a += Math.sign(best) * Math.min(Math.abs(best), 1.1 * dt); }
+        else g.a += (0.28 * Math.sin(t * 0.23 + i * 2.1) + 0.12 * Math.sin(t * 0.61 + i)) * dt;
+        const CU = window.SCAPE_CURSOR;                                  // 海鸥被快速的光标惊得拐开
+        if (CU && CU.k('life') > 0.1) { const cs = Math.hypot(CU.vx, CU.vy), am = CU.amt ? CU.amt() : 1, dx = g.x - (CU.x + CU.vx * 0.05), dy = g.y - (CU.y + CU.vy * 0.05), d = Math.hypot(dx, dy); if (cs > 120 && d < 120 && d > 0.1) { const tg = Math.atan2(dy, dx); g.a += Math.atan2(Math.sin(tg - g.a), Math.cos(tg - g.a)) * Math.min(1, dt * 6 * am * (1 - d / 120)); } }
+        g.x += Math.cos(g.a) * 24 * dt; g.y += Math.sin(g.a) * 24 * dt;
+      }
+      return g.ok && g.vis > 0.01 ? [g.x, g.y, g.a, Math.min(g.vis, 1) * 0.99] : NONE;
+    });
+    this.objects = this.stat.concat([
+      sh ? [sh.x, sh.y, sh.fz, sh.vis] : NONE,
+      m.on ? [m.x, m.y, mvis, m.age] : NONE,
+      carObj,
+    ].concat(gullObjs));
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

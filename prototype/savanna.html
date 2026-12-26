@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Savanna</title>
+<!-- 稀树草原（自制）：无人机俯拍。图标躺在金合欢伞冠的凉荫里，周围是风梳过的金黄草地、兽道、白蚁丘、石头和水坑；斑马与角马迁徙，象群来饮水，长颈鹿啃树，秃鹫盘旋，水边有涉禽 -->
+</head>
+<body>
+<script src="scape-life.js"></script>
+<script>
+window.SCAPE = {
+  weather: true,
+  bg: '#b79a58',
+  defaults: { sigma: 86, warp: 38, trees: 0.7, herds: 2, elephants: 1, water: 0.6 },
+  uni: ['trees', 'water', '_w1x', '_w1y', '_w1r', '_w2x', '_w2y', '_w2r'],
+  glsl: `
+#define TREES uP[0]
+#define WH1 vec3(uP[2], uP[3], uP[4])
+#define WH2 vec3(uP[5], uP[6], uP[7])
+const vec2 SDIR = vec2(0.58, 0.81);   // 影子朝右下（太阳在左上）
+
+// 水坑：椭圆 + 噪声的不规则边，<0 在水里（单位约 px）
+float wdOne(vec2 p, vec3 h, float sd) {
+  if (h.z < 4.0) return 1e4;
+  vec2 q = rot(p - h.xy, 0.5 + sd);
+  q.y /= 0.72;
+  float an = atan(q.y, q.x);
+  float R = h.z * (1.0 + 0.10 * sin(an * 2.0 + sd * 5.0) + 0.07 * sin(an * 3.0 + sd * 9.0 + 1.0) + 0.035 * sin(an * 5.0 + sd * 3.0));
+  return (length(q) - R) * 0.85;
+}
+float wd(vec2 p) { return min(wdOne(p, WH1, 0.0), wdOne(p, WH2, 1.7)); }
+
+// 草地：赤褐、稻草黄、橄榄绿大斑块 + 顺风梳过的长条 + 同向的细草笔 + 零星深色草丛
+vec3 grassTex(vec2 p) {
+  float m = N(p, 1300.0).b * 0.55 + N(p + 311.0, 600.0).g * 0.35 + N(p + 77.0, 240.0).r * 0.1;
+  float m2 = N(p + 500.0, 1000.0).r;
+  vec3 straw = vec3(0.86, 0.72, 0.40), tawny = vec3(0.74, 0.52, 0.25), olive = vec3(0.58, 0.58, 0.28), gold = vec3(0.93, 0.80, 0.47);
+  vec3 g = mix(tawny, straw, ss(0.28, 0.56, m));
+  g = mix(g, gold, ss(0.52, 0.74, m));
+  g = mix(g, olive, ss(0.5, 0.8, m2) * (1.0 - ss(0.45, 0.7, m)) * 0.7);
+  g *= 0.9 + 0.2 * ss(0.2, 0.8, N(p + 17.0, 420.0).g);
+  // 草丛：一簇一簇的细叶（6-10 px），叶尖偏亮
+  {
+    const float GU = 14.0;
+    vec2 u0 = floor(p / GU);
+    float tf = 0.0, tt = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = u0 + vec2(float(i), float(j));
+      if (hash2(c + 71.0) > 0.75) continue;
+      vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 72.0), hash2(c + 73.0))) * GU;
+      for (int k = 0; k < 5; k++) {
+        float fk = float(k);
+        float ang = -1.57 + (fk - 2.0) * 0.42 + (hash2(c + fk + 74.0) - 0.5) * 0.4;
+        float len = 6.0 + 4.0 * hash2(c + fk + 75.0);
+        vec2 bend = cp + vec2(cos(ang), sin(ang)) * len * 0.55;
+        vec2 tip = bend + vec2(cos(ang + 0.35), sin(ang + 0.35)) * len * 0.5;
+        float dd = min(segD(p, cp, bend), segD(p, bend, tip));
+        float ink = 1.0 - ss(0.2, 0.85, dd);
+        float rel = clamp(length(p - cp) / len, 0.0, 1.0);
+        tf = max(tf, ink * rel); tt = max(tt, ink * (1.0 - rel));
+      }
+    }
+    g = mix(g, g * vec3(1.2, 1.15, 0.9) + 0.02, tf * 0.38);
+    g = mix(g, g * vec3(0.66, 0.6, 0.45), tt * 0.3);
+  }
+  const float GT = 34.0;
+  vec2 t0 = floor(p / GT);
+  float cl = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = t0 + vec2(float(i), float(j));
+    if (hash2(c + 60.0) > 0.3) continue;
+    vec2 cp = (c + 0.25 + 0.5 * vec2(hash2(c + 61.0), hash2(c + 62.0))) * GT;
+    float r = length(p - cp), R = 5.0 + 5.0 * hash2(c + 63.0);
+    cl = max(cl, ss(R, R * 0.3, r + (N(p, 9.0).r - 0.5) * 3.0));
+  }
+  g = mix(g, g * vec3(0.66, 0.68, 0.45), cl * 0.55);
+  return g;
+}
+
+// 白蚁丘：圆锥，左上亮右下暗，表面有放射的小沟
+vec4 moundAt(vec2 p, out float sh) {
+  const float G = 230.0;
+  vec2 c0 = floor(p / G);
+  vec4 r = vec4(0.0); sh = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + 301.0) > 0.4) continue;
+    vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 302.0), hash2(c + 303.0))) * G;
+    float R = 9.0 + 8.0 * hash2(c + 304.0);
+    if (length(p - cp) > R * 3.0) continue;
+    if (field(cp) < R + 40.0 || wd(cp) < R + 40.0) continue;
+    sh = max(sh, ss(2.5, -1.5, segD(p, cp + SDIR * R * 0.3, cp + SDIR * R * 1.5) - R * 0.8) * 0.5);
+    vec2 q = p - cp;
+    float Re = R * (1.0 + (N(p, 8.0).r - 0.5) * 0.18);
+    float d = length(q) - Re;
+    if (d < 1.0) {
+      float lit = 0.55 - 0.5 * dot(q / Re, SDIR);
+      vec3 mc = mix(vec3(0.42, 0.26, 0.17), vec3(0.82, 0.58, 0.40), clamp(lit, 0.0, 1.0));
+      mc *= 0.9 + 0.2 * N(p, 6.0).g + 0.05 * sin(atan(q.y, q.x) * 9.0);
+      mc = mix(mc, mc * 0.7, ss(0.3, 0.0, length(q)) * 0.5);
+      r = vec4(mc, ss(0.6, -0.6, d));
+    }
+  }
+  return r;
+}
+// 孤石（kopje 的石块）：三四块一簇，顶光，侧面有地衣
+vec4 rockAt(vec2 p, out float sh) {
+  const float G = 320.0;
+  vec2 c0 = floor(p / G);
+  vec4 r = vec4(0.0); sh = 0.0;
+  float best = 1e9;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + 311.0) > 0.36) continue;
+    vec2 cp = (c + 0.25 + 0.5 * vec2(hash2(c + 312.0), hash2(c + 313.0))) * G;
+    if (length(p - cp) > 150.0) continue;
+    if (field(cp) < 90.0 || wd(cp) < 70.0) continue;
+    for (int k = 0; k < 4; k++) {
+      float hk = float(k) * 3.7;
+      vec2 bp = cp + (vec2(hash2(c + hk + 314.0), hash2(c + hk + 315.0)) - 0.5) * 80.0;
+      float hh = hash2(c + hk + 316.0);
+      float R = (k == 0 ? 20.0 : 9.0) + 12.0 * hh * hh;
+      sh = max(sh, ss(3.0, -1.5, segD(p, bp + SDIR * R * 0.4, bp + SDIR * R * 1.2) - R * 0.9) * 0.5);
+      vec2 q = rot(p - bp, hh * 6.28) / vec2(1.0, 0.74);
+      float d = length(q) - R + (N(p, 26.0).r - 0.5) * 5.0;
+      if (d < best && d < 1.0) {
+        best = d;
+        vec2 u = (p - bp) / R;
+        vec3 rc = mix(vec3(0.46, 0.40, 0.35), vec3(0.74, 0.67, 0.57), clamp(0.5 - 0.5 * dot(u, SDIR), 0.0, 1.0));
+        rc *= 0.9 + 0.2 * N(p, 11.0).g;
+        rc = mix(rc, vec3(0.78, 0.55, 0.22), ss(0.62, 0.74, N(p + hk, 15.0).b) * 0.35);
+        rc *= 1.0 - 0.3 * (1.0 - ss(0.0, 0.03, abs(N(p, 140.0).b - 0.5)));
+        rc *= 1.0 - 0.3 * ss(0.6, 1.0, length(u));
+        r = vec4(rc, ss(0.6, -0.6, d));
+      }
+    }
+  }
+  return r;
+}
+// 金合欢：层层叠叠的平顶伞冠，边缘稀疏透出地面；sh 是投在地上的影子
+vec4 treeAt(vec2 p, out float sh) {
+  const float G = 150.0;
+  vec2 c0 = floor(p / G);
+  vec4 res = vec4(0.0); sh = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    vec2 cp = (c + 0.15 + 0.7 * vec2(hash2(c + 402.0), hash2(c + 403.0))) * G;
+    float hr = hash2(c + 404.0);
+    float R = 32.0 + 34.0 * hr + 6.0 * hr * hr;
+    if (length(p - cp) > R * 1.3 + 90.0) continue;
+    float fc = field(cp);
+    if (fc < R - 50.0 || wd(cp) < R + 30.0) continue;
+    float near = ss(R + 90.0, R - 20.0, fc);
+    if (hash2(c + 401.0) > TREES * (0.14 + 1.3 * near)) continue;
+    float h = hash2(c + 405.0);
+    // 影子：圆形偏向右下，三层由浓到淡，边缘柔和
+    for (int k = 0; k < 3; k++) {
+      vec2 sq = p - SDIR * (k == 0 ? 22.0 : (k == 1 ? 40.0 : 60.0)) - cp;
+      float sR = R * (1.0 + 0.08 * sin(atan(sq.y, sq.x) * 4.0 + h * 20.0));
+      sh = max(sh, ss(sR + 10.0, sR - 14.0, length(sq)) * (k == 0 ? 1.0 : (k == 1 ? 0.6 : 0.3)) * (0.75 + 0.25 * N(p, 150.0).g));
+    }
+    // 伞冠：近圆的平盘（略椭，按树随机转向）
+    vec2 q0 = p - cp;
+    vec2 q = rot(q0, h * 6.28);
+    q.y /= 0.82;
+    float r = length(q), ang = atan(q.y, q.x);
+    float Re = R * (1.0 + 0.07 * sin(ang * 4.0 + h * 20.0) + 0.04 * sin(ang * 9.0 + h * 9.0)) * (1.0 + (N(p, 150.0).r - 0.5) * 0.12);
+    float t = r / Re;
+    if (t > 1.15) continue;
+    // 叶簇：一团团 5-12 px 的小叶丛，中间有露出天空 / 地面的缝
+    float cl1 = N(p + cp, 100.0).r * 0.55 + N(p + 7.0, 56.0).g * 0.45;
+    float cl2 = N(p + 31.0, 90.0).b * 0.6 + N(p + 5.0, 48.0).r * 0.4;
+    float edge = ss(Re + 1.0, Re - 1.5, r);
+    float cov = edge * ss(0.40, 0.54, cl1 + 0.55 * (1.0 - t) - 0.2) * mix(0.95, 0.75, ss(0.6, 1.0, t));
+    vec2 qu = q - vec2(0.2, 0.4) * R * 0.1;
+    float covU = ss(Re * 1.0 + 1.0, Re * 1.0 - 1.5, length(qu)) * ss(0.34, 0.5, cl2 + 0.5 * (1.0 - t) - 0.14) * 0.92;
+    if (cov < 0.003 && covU < 0.003) continue;
+    // 树干分叉：几根细的深褐枝，从叶缝里透出来
+    float br = 1e3;
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k), ba = fk * 1.57 + hash2(c + fk + 410.0) * 0.8 + h * 6.0;
+      vec2 e = vec2(cos(ba), sin(ba)) * Re * (0.7 + 0.2 * hash2(c + fk + 420.0));
+      vec2 m = e * 0.45 + vec2(-sin(ba), cos(ba)) * Re * 0.06;
+      br = min(br, min(segD(q, vec2(0.0), m), segD(q, m, e)));
+    }
+    float bra = (1.0 - ss(0.4, 1.7 - 1.0 * t, br)) * ss(Re * 0.95, Re * 0.2, r);
+    res = vec4(mix(res.rgb, vec3(0.20, 0.14, 0.09), bra * 0.85), max(res.a, bra * 0.85));
+    // 下层：暗橄榄
+    vec3 uc = mix(vec3(0.12, 0.16, 0.06), vec3(0.22, 0.27, 0.09), ss(0.3, 0.7, cl2));
+    res = vec4(mix(res.rgb, uc, covU), res.a + covU * (1.0 - res.a));
+    // 上层：发黄的橄榄绿，向光处更亮
+    vec3 col = mix(vec3(0.30, 0.36, 0.12), vec3(0.55, 0.58, 0.22), ss(0.40, 0.70, cl1));
+    col = mix(col, vec3(0.70, 0.68, 0.32), ss(0.62, 0.85, cl1) * ss(Re, 0.0, length(q0 + SDIR * R * 0.3)));
+    col *= 0.94 + 0.12 * N(p, 40.0).g;
+    col *= 1.08 - 0.3 * ss(0.1, 1.0, dot(q0 / Re, SDIR));
+    col *= 1.0 - 0.18 * ss(0.55, 1.0, t);
+    res = vec4(mix(res.rgb, col, cov), res.a + cov * (1.0 - res.a));
+  }
+  return res;
+}
+
+vec4 scene(vec2 p) {
+  float s = field(p) + (N(p, 260.0).g - 0.5) * 14.0 + (N(p, 40.0).b - 0.5) * 5.0;
+  float wdist = wd(p);
+  vec3 col = grassTex(p);
+  // 兽道：两条被踩出来的浅色带，草屑把边缘打碎
+  float t1 = 1.0 - ss(0.0, 0.014, abs(N(p + 90.0, 2400.0).g - 0.5));
+  float t2 = 1.0 - ss(0.0, 0.011, abs(N(p + 700.0, 2000.0).r - 0.5));
+  float tr = max(t1, t2) * ss(0.2, 0.6, N(p, 14.0).b + 0.2) * 0.7;
+  col = mix(col, mix(vec3(0.80, 0.64, 0.42), vec3(0.70, 0.54, 0.34), N(p, 30.0).r), tr);
+  // 图标下面：偏冷的深褐裸土，中间最暗，往外渐渐亮起来、过渡到草
+  float bare = ss(-8.0, -48.0, s) * 0.92;
+  vec3 earth = mix(vec3(0.74, 0.58, 0.40), vec3(0.66, 0.51, 0.36), N(p, 300.0).r);
+  earth = mix(earth, earth * vec3(0.88, 0.88, 0.94), ss(-30.0, -85.0, s));
+  earth *= 0.97 + 0.06 * N(p, 90.0).g;
+  col = mix(col, earth, bare);
+  // 水坑周围：踩烂的泥地
+  col = mix(col, earth * vec3(1.0, 0.92, 0.8), ss(50.0, 12.0, wdist) * 0.7);
+  col = mix(col, vec3(0.80, 0.70, 0.52), ss(22.0, 28.0, wdist) * ss(44.0, 34.0, wdist) * 0.55);
+  col = mix(col, vec3(0.24, 0.17, 0.11) * (0.9 + 0.2 * N(p, 60.0).r), ss(24.0, 3.0, wdist) * 0.92);
+  // 蹄印：成对的小弯痕，只在水边
+  if (wdist > -6.0 && wdist < 52.0) {
+    const float GH = 13.0;
+    vec2 c = floor(p / GH);
+    if (hash2(c + 21.0) < 0.6 * ss(50.0, 16.0, wdist)) {
+      vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 22.0), hash2(c + 23.0))) * GH;
+      float ang = hash2(c + 24.0) * 6.28;
+      vec2 dir = vec2(cos(ang), sin(ang)), pr = vec2(-dir.y, dir.x);
+      float d = min(segD(p, cp + pr * 1.5 - dir, cp + pr * 1.5 + dir), segD(p, cp - pr * 1.5 - dir, cp - pr * 1.5 + dir));
+      col *= 1.0 - (1.0 - ss(0.4, 1.6, d)) * 0.5 * ss(-4.0, 3.0, wdist);
+    }
+  }
+  // 落叶：稀疏的浅褐小碎片
+  if (s < -10.0) {
+    const float GL = 19.0;
+    vec2 c = floor(p / GL);
+    if (hash2(c + 31.0) < 0.16) {
+      vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 32.0), hash2(c + 33.0))) * GL;
+      vec2 q = rot(p - cp, hash2(c + 34.0) * 6.28);
+      float d = length(q * vec2(1.0 / 2.6, 1.0 / 1.0)) - 1.0;
+      col = mix(col, vec3(0.82, 0.70, 0.48), ss(0.4, -0.4, d) * 0.8 * ss(-10.0, -24.0, s));
+    }
+  }
+  // 凉荫：冷一点的暗影，里面漏下几点阳光
+  float shade = ss(55.0, -35.0, s);
+  col *= mix(vec3(1.0), vec3(0.78, 0.76, 0.78), shade * 0.65);
+  float fleck = ss(0.4, 0.85, N(p + 40.0, 220.0).r * 0.6 + N(p + 9.0, 130.0).g * 0.4);
+  col += vec3(0.18, 0.14, 0.08) * fleck * ss(14.0, -30.0, s) * 0.75;
+  // 水
+  float wa = ss(2.5, -2.5, wdist);
+  float dp = ss(0.0, -90.0, wdist);
+  vec3 wc = mix(vec3(0.40, 0.37, 0.20), vec3(0.17, 0.22, 0.11), dp);
+  wc = mix(wc, vec3(0.30, 0.28, 0.18), N(p, 140.0).g * 0.5 * (1.0 - dp));
+  wc *= 0.92 + 0.16 * N(p, 60.0).r;
+  col = mix(col, wc, wa);
+  
+  // 白蚁丘、石头
+  float msh; vec4 mo = moundAt(p, msh);
+  col *= 1.0 - msh * 0.4 * (1.0 - wa);
+  col = mix(col, mo.rgb, mo.a);
+  float rsh; vec4 rk = rockAt(p, rsh);
+  col *= 1.0 - rsh * 0.42;
+  col = mix(col, rk.rgb, rk.a);
+  // 小碎石
+  {
+    const float GR = 47.0;
+    vec2 c = floor(p / GR);
+    if (hash2(c + 81.0) < 0.14 && s > 30.0 && wdist > 20.0) {
+      vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 82.0), hash2(c + 83.0))) * GR;
+      float R = 1.8 + 2.4 * hash2(c + 84.0);
+      float d = length(rot(p - cp, hash2(c + 85.0) * 6.28) / vec2(1.0, 0.75)) - R;
+      col *= 1.0 - ss(2.0, -1.0, length(p - cp - vec2(1.2, 1.7)) - R) * 0.3;
+      col = mix(col, mix(vec3(0.5, 0.45, 0.4), vec3(0.72, 0.65, 0.55), ss(R, -R, (p - cp).x + (p - cp).y)), ss(0.5, -0.5, d));
+    }
+  }
+  // 零星灌木：深橄榄色的小丛，左上受光
+  {
+    const float GB = 64.0;
+    vec2 c0 = floor(p / GB);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + 121.0) > 0.22) continue;
+      vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 122.0), hash2(c + 123.0))) * GB;
+      float R = 6.0 + 7.0 * hash2(c + 124.0);
+      if (length(p - cp) > R * 2.2 || field(cp) < R + 40.0 || wd(cp) < R + 30.0) continue;
+      col *= 1.0 - ss(2.5, -1.5, length(p - cp - SDIR * R * 0.6) - R) * 0.3;
+      vec2 q = p - cp;
+      float d = length(q) - R * (1.0 + 0.12 * sin(atan(q.y, q.x) * 6.0 + hash2(c) * 9.0));
+      vec3 bc = mix(vec3(0.22, 0.30, 0.11), vec3(0.45, 0.50, 0.20), ss(R, -R, dot(q, SDIR)) * 0.8 + 0.2 * N(p, 7.0).r);
+      col = mix(col, bc, ss(0.6, -0.6, d));
+    }
+  }
+  // 树：先投影再画冠
+  float tsh; vec4 tr4 = treeAt(p, tsh);
+  col *= 1.0 - tsh * 0.34 * (1.0 - tr4.a);
+  col = mix(col, tr4.rgb, tr4.a);
+  col *= 1.0 + grain(p) * 0.03;
+  return vec4(col, wa * (1.0 - tr4.a));
+}
+
+// ---------- 动物（俯视，+x 是前方）----------
+float cap(vec2 q, vec2 a, vec2 b, float r) { return segD(q, a, b) - r; }
+float ellp(vec2 q, vec2 c, vec2 r) { return (length((q - c) / r) - 1.0) * min(r.x, r.y); }
+float cv(float d) { return ss(0.6, -0.6, d); }
+
+// 斑马：身上横纹，鬃毛一道深色，尾巴甩动，四肢对角摆动；rest 时腿收起、头扭向身侧
+vec4 zebra(vec2 q, float ph, float spd, float rest, float id) {
+  if (abs(q.x) > 27.0 || abs(q.y) > 13.0) return vec4(0.0);
+  float sw = sin(ph) * 3.4 * spd * (1.0 - rest);
+  float lg = 1e3;
+  for (int k = 0; k < 4; k++) {
+    float fx = k < 2 ? 7.0 : -7.5, sy = (k % 2 == 0) ? 1.0 : -1.0;
+    float s2 = (k == 0 || k == 3) ? sw : -sw;
+    lg = min(lg, cap(q, vec2(fx, sy * 3.6), vec2(fx + s2, sy * 5.2), 1.15 - 0.3 * rest));
+  }
+  float nod = sin(uTime * 0.7 + id) * 0.8 + sin(ph * 0.5) * 0.5 * spd;
+  vec2 nb = vec2(14.0 - rest * 2.0, nod + rest * 4.5), hc = nb + vec2(3.6 - rest * 1.6, nod * 0.5 + rest * 2.0);
+  float bd = ellp(q, vec2(-0.5, 0.0), vec2(11.0, 4.5 + 0.5 * rest));
+  float nk = cap(q, vec2(8.0, 0.0), nb, 2.7 - 0.5 * ss(8.0, 14.0, q.x));
+  float hd = ellp(q, hc, vec2(4.2, 2.0));
+  float ear = min(length(q - hc - vec2(-2.4, 1.9)), length(q - hc - vec2(-2.4, -1.9))) - 0.9;
+  float fl = sin(uTime * 3.0 + id * 3.0 + ph * 0.3) * (1.6 + 2.0 * spd);
+  float tl = min(cap(q, vec2(-11.0, 0.0), vec2(-14.5, fl * 0.5), 0.7), cap(q, vec2(-14.5, fl * 0.5), vec2(-17.5, fl), 1.2));
+  float body = min(bd, nk);
+  float st = 0.5 + 0.5 * sin(q.x * 1.85 + 0.9 * sin(q.y * 0.7 + id) + id);
+  vec3 coat = mix(vec3(0.93, 0.90, 0.84), vec3(0.06, 0.055, 0.05), ss(0.40, 0.62, st));
+  coat *= 0.8 + 0.2 * (1.0 - ss(2.0, 4.6, abs(q.y)));
+  coat = mix(coat, vec3(0.08, 0.07, 0.06), (1.0 - ss(0.3, 1.0, abs(q.y - nod * smoothstep(8.0, 14.0, q.x)))) * ss(8.0, 11.0, q.x) * 0.9);
+  vec3 c = vec3(0.12, 0.11, 0.1);
+  c = mix(c, coat, cv(body));
+  c = mix(c, vec3(0.10, 0.09, 0.08), cv(min(hd, ear)));
+  c = mix(c, vec3(0.50, 0.44, 0.36), cv(hd) * ss(hc.x + 1.5, hc.x + 3.2, q.x));
+  c = mix(c, vec3(0.08, 0.07, 0.06), cv(tl));
+  return vec4(c, cv(min(min(body, hd), min(min(lg, tl), ear))));
+}
+// 角马：深灰褐，肩高头大，有胡须、弯角和肩上的淡竖纹
+vec4 wilde(vec2 q, float ph, float spd, float rest, float id) {
+  if (abs(q.x) > 28.0 || abs(q.y) > 13.0) return vec4(0.0);
+  float sw = sin(ph) * 3.2 * spd * (1.0 - rest);
+  float lg = 1e3;
+  for (int k = 0; k < 4; k++) {
+    float fx = k < 2 ? 7.0 : -8.0, sy = (k % 2 == 0) ? 1.0 : -1.0;
+    float s2 = (k == 0 || k == 3) ? sw : -sw;
+    lg = min(lg, cap(q, vec2(fx, sy * 3.7), vec2(fx + s2, sy * 5.2), 1.15 - 0.3 * rest));
+  }
+  float nod = sin(uTime * 0.6 + id * 2.0) * 0.9 + sin(ph * 0.5) * 0.6 * spd;
+  vec2 hc = vec2(18.5 - rest * 3.0, nod * 0.6 + rest * 4.0);
+  float bd = min(ellp(q, vec2(0.0, 0.0), vec2(11.0, 4.7 + 0.4 * rest)), ellp(q, vec2(4.5, 0.0), vec2(6.5, 5.4)));
+  float nk = cap(q, vec2(9.0, 0.0), vec2(15.0, nod * 0.6 + rest * 3.0), 3.2);
+  float hd = ellp(q, hc, vec2(5.4, 2.6));
+  float horn = 1e3;
+  for (int k = 0; k < 2; k++) {
+    float sy = k == 0 ? 1.0 : -1.0;
+    horn = min(horn, cap(q, hc + vec2(-1.0, sy * 2.2), hc + vec2(1.5, sy * 4.6), 0.6));
+  }
+  float fl = sin(uTime * 2.4 + id * 5.0 + ph * 0.3) * (1.4 + 1.8 * spd);
+  float tl = min(cap(q, vec2(-11.0, 0.0), vec2(-14.0, fl * 0.5), 0.8), cap(q, vec2(-14.0, fl * 0.5), vec2(-19.0, fl), 1.4));
+  vec3 coat = vec3(0.34, 0.31, 0.29) * (0.9 + 0.2 * N(q * 5.0 + id * 7.0, 40.0).r);
+  coat = mix(coat, coat * 0.7, ss(2.5, 0.0, abs(q.y)) * ss(5.0, 12.0, q.x) * 0.7);
+  coat = mix(coat, vec3(0.5, 0.47, 0.43), ss(0.55, 0.9, 0.5 + 0.5 * sin(q.y * 2.6)) * ss(2.0, 6.0, q.x) * ss(10.0, 6.0, q.x) * 0.5);
+  vec3 c = vec3(0.14, 0.13, 0.12);
+  c = mix(c, coat, cv(min(bd, nk)));
+  c = mix(c, vec3(0.16, 0.14, 0.13), cv(hd));
+  c = mix(c, vec3(0.05, 0.045, 0.04), cv(hd) * ss(hc.x + 0.5, hc.x + 3.0, q.x) + cv(horn) * 0.9);
+  c = mix(c, vec3(0.04), cv(tl) * 0.9);
+  return vec4(c, cv(min(min(min(bd, nk), min(hd, horn)), min(lg, tl))));
+}
+// 大象：宽背，耳朵慢慢扇，鼻子左右摆；饮水时鼻子垂向水面（缩短）
+vec4 elephant(vec2 q, float ph, float spd, float drink, float id) {
+  if (q.x < -33.0 || q.x > 46.0 || abs(q.y) > 25.0) return vec4(0.0);
+  float sw = sin(ph) * 3.2 * spd;
+  float ft = 1e3;
+  for (int k = 0; k < 4; k++) {
+    float fx = k < 2 ? 13.0 : -17.0, sy = (k % 2 == 0) ? 1.0 : -1.0;
+    float s2 = (k == 0 || k == 3) ? sw : -sw;
+    ft = min(ft, length((q - vec2(fx + s2, sy * 12.2)) * vec2(1.0, 1.1)) - 4.4);
+  }
+  float bd = ellp(q, vec2(-4.0, 0.0), vec2(21.0, 13.5));
+  float hd = ellp(q, vec2(19.0, 0.0), vec2(10.0, 8.2));
+  float flap = sin(uTime * 1.3 + id * 2.0) * 0.8;
+  float ear = min(ellp(q, vec2(14.0, 10.0 + flap), vec2(6.5, 5.5)), ellp(q, vec2(14.0, -10.0 - flap), vec2(6.5, 5.5)));
+  float sway = sin(uTime * 0.8 + id * 1.7) * 3.0 * (1.0 - drink) + sin(ph * 0.5) * 1.5 * spd;
+  vec2 t0 = vec2(26.0, 0.0), t1 = vec2(32.0 - 3.0 * drink, sway * 0.5), t2 = vec2(40.0 - 6.0 * drink, sway + 1.5 * drink * sin(uTime * 2.0 + id));
+  float tk = min(cap(q, t0, t1, 3.2), cap(q, t1, t2, 2.0 - 0.4 * drink));
+  float tusk = id < 20.0 ? min(cap(q, vec2(27.0, 3.2), vec2(33.0, 4.6), 0.8), cap(q, vec2(27.0, -3.2), vec2(33.0, -4.6), 0.8)) : 1e3;
+  float fl = sin(uTime * 1.5 + id) * 1.4;
+  float tl = cap(q, vec2(-25.0, 0.0), vec2(-30.0, fl), 0.8);
+  vec3 skin = vec3(0.50, 0.46, 0.42);
+  skin = mix(skin, vec3(0.64, 0.52, 0.40), ss(0.45, 0.72, N(q * 3.0 + id * 9.0, 90.0).r) * 0.6);
+  skin *= 0.9 + 0.12 * N(q * vec2(1.0, 2.2) + id, 14.0).g;
+  skin *= 1.0 + 0.1 * (1.0 - ss(0.0, 9.0, abs(q.y))) - 0.12 * ss(8.0, 14.0, abs(q.y));
+  vec3 c = vec3(0.34, 0.31, 0.29);
+  c = mix(c, skin, cv(min(bd, hd)));
+  c = mix(c, skin * vec3(1.1, 1.02, 1.0) + 0.03, cv(ear) * 0.9);
+  c = mix(c, skin * 0.92, cv(tk));
+  c = mix(c, vec3(0.9, 0.87, 0.78), cv(tusk));
+  c = mix(c, vec3(0.3, 0.27, 0.25), cv(tl));
+  return vec4(c, cv(min(min(min(bd, hd), min(ear, tk)), min(min(ft, tl), tusk))));
+}
+// 长颈鹿：长脖子向前，啃叶子时脖子朝镜头弯起、头摆动；斑块用 voronoi
+vec4 giraffe(vec2 q, float ph, float spd, float br, float id) {
+  if (q.x < -29.0 || q.x > 36.0 || abs(q.y) > 14.0) return vec4(0.0);
+  float sw = sin(ph) * 3.0 * spd;
+  float lg = 1e3;
+  for (int k = 0; k < 4; k++) {
+    float fx = k < 2 ? 2.0 : -14.0, sy = (k % 2 == 0) ? 1.0 : -1.0;
+    float s2 = (k == 0 || k == 3) ? sw : -sw;
+    lg = min(lg, cap(q, vec2(fx, sy * 3.6), vec2(fx + s2, sy * 6.4), 1.3));
+  }
+  float bd = ellp(q, vec2(-6.0, 0.0), vec2(13.0, 5.4));
+  vec2 ne = mix(vec2(24.0, sin(uTime * 0.4 + id) * 1.5), vec2(17.0, 5.0 * sin(uTime * 0.55 + id)), br);
+  float nk = cap(q, vec2(4.0, 0.0), ne, 2.6 - 0.8 * ss(4.0, 24.0, q.x));
+  vec2 dir = normalize(ne - vec2(4.0, 0.0));
+  vec2 hc = ne + dir * (4.5 - 1.5 * br);
+  float hd = ellp(q - hc, vec2(0.0), vec2(5.0, 2.5));
+  float fl = sin(uTime * 2.0 + id * 3.0) * 1.8;
+  float tl = min(cap(q, vec2(-19.0, 0.0), vec2(-24.0, fl), 0.7), length(q - vec2(-26.0, fl * 1.2)) - 1.8);
+  vec2 u = q / 6.0 + vec2(id * 3.1, id * 1.7);
+  vec2 cu = floor(u);
+  float d1 = 9.0, d2 = 9.0, hid = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = cu + vec2(float(i), float(j));
+    vec2 cp = c + 0.15 + 0.7 * vec2(hash2(c + 11.0), hash2(c + 17.0));
+    float d = length(u - cp);
+    if (d < d1) { d2 = d1; d1 = d; hid = hash2(c + 23.0); } else if (d < d2) d2 = d;
+  }
+  vec3 pat = mix(vec3(0.60, 0.36, 0.16), vec3(0.42, 0.24, 0.10), hid);
+  vec3 coat = mix(vec3(0.88, 0.74, 0.46), pat, ss(0.05, 0.24, d2 - d1));
+  vec3 c = vec3(0.30, 0.2, 0.1);
+  c = mix(c, coat, cv(min(bd, nk)));
+  c = mix(c, vec3(0.62, 0.42, 0.22), cv(hd));
+  c = mix(c, vec3(0.15, 0.1, 0.07), cv(hd) * ss(hc.x + 2.5, hc.x + 4.5, q.x) * 0.8 + cv(tl) * 0.8);
+  return vec4(c, cv(min(min(min(bd, nk), hd), min(lg, tl))));
+}
+// 秃鹫：滑翔，翼尖的分叉羽毛；高空，影子远远落在地上
+vec2 vulture(vec2 q, float ph, float id, out float tone) {
+  float span = 1.0 - 0.1 * sin(uTime * 0.7 + id * 2.0) - 0.06 * sin(ph);
+  float d = ellp(q, vec2(0.0, 0.0), vec2(5.5, 1.9));
+  d = min(d, length(q - vec2(8.4, 0.0)) - 1.5);
+  d = min(d, cap(q, vec2(5.0, 0.0), vec2(7.6, 0.0), 1.0));
+  d = min(d, cap(q, vec2(-5.0, 0.0), vec2(-11.0, 0.0), 1.8));
+  tone = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float sy = k == 0 ? 1.0 : -1.0;
+    vec2 a = vec2(1.0, sy * 1.5), m = vec2(-0.5, sy * 10.0 * span), t = vec2(-3.0, sy * 18.0 * span);
+    d = min(d, min(cap(q, a, m, 3.4), cap(q, m, t, 2.0)));
+    for (int f = 0; f < 4; f++) {
+      float fk = float(f);
+      d = min(d, cap(q, t + vec2(1.0, -sy * 2.0), t + vec2(-6.0 + fk * 2.6, sy * (3.2 + 0.4 * fk)) , 0.55));
+    }
+  }
+  return vec2(d, 0.0);
+}
+// 涉禽（白鹭）：走路、低头啄水；飞起时展翅拍打
+vec4 egret(vec2 q, float ph, float spd, float an, float id) {
+  if (abs(q.x) > 14.0 || abs(q.y) > 12.0) return vec4(0.0);
+  float fly = ss(0.7, 0.95, an), peck = ss(0.3, 0.6, an) * (1.0 - fly);
+  float bd = ellp(q, vec2(0.0, 0.0), vec2(3.7, 1.7));
+  vec2 hc = mix(vec2(6.4 + sin(ph * 0.5) * 0.3 * spd, 0.0), vec2(8.0 + sin(uTime * 4.0 + id) * 0.4, 0.3), peck);
+  float nk = cap(q, vec2(2.4, 0.0), hc, 0.8);
+  float hd = length(q - hc) - 1.0;
+  float bk = cap(q, hc + vec2(0.6, 0.0), hc + vec2(3.2, 0.0), 0.35);
+  float wg = 1e3;
+  float fl = abs(sin(uTime * 7.0 + id)) * 0.7 + 0.3;
+  for (int k = 0; k < 2; k++) {
+    float sy = k == 0 ? 1.0 : -1.0;
+    wg = min(wg, cap(q, vec2(0.5, sy * 1.2), vec2(-1.5 - 2.0 * (1.0 - fl), sy * 7.5 * fl), 1.3 * fly));
+    wg = min(wg, cap(q, vec2(-1.0, sy * 1.0), vec2(-3.5, sy * 1.5), 0.9 * (1.0 - fly)));
+  }
+  float lg = min(length(q - vec2(-1.0 + sin(ph) * 1.2 * spd, 0.8)) - 0.45, length(q - vec2(-1.0 - sin(ph) * 1.2 * spd, -0.8)) - 0.45) + fly * 3.0;
+  float tl = cap(q, vec2(-3.5, 0.0), vec2(-6.0, 0.0), 0.6);
+  vec3 c = vec3(0.15, 0.13, 0.1);
+  c = mix(c, vec3(0.96, 0.95, 0.90), cv(min(min(bd, nk), min(hd, min(wg, tl)))));
+  c = mix(c, vec3(0.95, 0.78, 0.25), cv(bk));
+  c = mix(c, vec3(0.96, 0.95, 0.9) * 0.82, cv(wg) * 0.4);
+  return vec4(c, cv(min(min(min(bd, nk), min(hd, bk)), min(min(wg, lg), tl))));
+}
+
+// 同一个风场：草的明暗波浪和扬尘共用（风越大阵风越快）
+const vec2 WDIR = vec2(0.94, 0.34);
+float gust(vec2 p) {
+  vec2 q = p - WDIR * uTime * (26.0 + 90.0 * uWx2.x);
+  float g = N(q, 700.0).g * 0.6 + N(q * 1.9 + 31.0, 300.0).r * 0.4;
+  return clamp(ss(0.2, 0.85, g) * (0.55 + 0.45 * uWx2.x) + 0.12 + 0.35 * uWx2.x, 0.0, 1.0);
+}
+float easeV(float v) { return v * v * (3.0 - 2.0 * v); }
+void decode(vec4 ob, out float ty, out float id, out float vis, out float h, out float spd, out float an) {
+  float tf = floor(ob.w);
+  ty = mod(tf, 8.0); id = floor(tf / 8.0);
+  vis = easeV(clamp(fract(ob.w) / 0.99, 0.0, 1.0));
+  float cz = floor((ob.z + 4.0) / 8.0);
+  h = ob.z - 8.0 * cz;
+  spd = mod(cz, 16.0) / 15.0; an = floor(cz / 16.0) / 16.0;
+}
+vec3 animals(vec2 p, vec3 col, float fg, float day, float gst) {
+  float gold = uWx2.y;
+  vec2 so = SDIR * (1.0 + 1.1 * gold);
+  float shk = 0.38 * (1.0 - 0.6 * uNight);
+  float ty, id, vis, h, spd, an;
+  // 第一遍：影子和扬尘
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    vec2 dp = p - ob.xy;
+    if (dot(dp, dp) > 14400.0) continue;
+    decode(ob, ty, id, vis, h, spd, an);
+    float sc = ty > 5.5 ? 0.55 : 1.0, a = 0.0;
+    float ph = uTime * 5.0 + id * 2.1;
+    if (ty < 0.5) a = zebra(rot(dp - so * 5.0, -h), ph, spd, an, id).a;
+    else if (ty < 1.5) a = wilde(rot(dp - so * 5.0, -h), ph, spd, an, id).a;
+    else if (ty < 2.5 || ty > 5.5) a = elephant(rot(dp - so * 9.0 * sc, -h) / sc, uTime * 3.0 + id, spd, an, id).a;
+    else if (ty < 3.5) a = giraffe(rot(dp - so * 8.0, -h), uTime * 3.4 + id, spd, an, id).a;
+    else if (ty < 4.5) { float tn; a = ss(8.0, -5.0, vulture(rot(dp - so * 44.0, -h) / 0.85, ph, id, tn).x) * 0.55; }
+    else a = egret(rot(dp - so * (2.0 + 12.0 * ss(0.7, 0.95, an)), -h), uTime * 6.0 + id, spd, an, id).a;
+    a *= shk * vis;
+    col = mix(col, col * vec3(0.55, 0.57, 0.62), clamp(a * 1.6, 0.0, 1.0));
+    if (ty < 2.5 || ty > 5.5) {
+      vec2 q0 = rot(dp, -h);
+      float bk0 = clamp(-q0.x - 8.0, 0.0, 90.0);
+      vec2 qd = rot(dp - WDIR * (0.25 + 0.6 * gst) * bk0 * 0.5, -h);
+      float back = -qd.x - 8.0 * sc;
+      if (spd > 0.1 && back > 0.0 && back < 95.0 && abs(qd.y) < 30.0) {
+        float w = (3.0 + back * 0.24) * (ty > 1.5 ? 1.5 : 1.0);
+        float shp = 1.0 - ss(0.0, w, abs(qd.y + (N(p, 36.0).r - 0.5) * w));
+        float turb = ss(0.15, 0.75, N(p + vec2(uTime * 7.0, 0.0), 30.0).g);
+        float fd = ss(0.0, 14.0, back) * (1.0 - ss(15.0, 95.0, back));
+        float da = shp * turb * fd * spd * 0.22 * vis * fg * (0.7 + 0.6 * gold);
+        col = mix(col, mix(vec3(0.92, 0.78, 0.55), vec3(0.52, 0.58, 0.7), uNight), clamp(da, 0.0, 0.5));
+      }
+    }
+  }
+  // 第二遍：身体
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    vec2 dp = p - ob.xy;
+    if (dot(dp, dp) > 6400.0) continue;
+    decode(ob, ty, id, vis, h, spd, an);
+    if (ty > 3.5 && ty < 4.5) continue;
+    vec2 q = rot(dp, -h);
+    vec4 r;
+    if (ty < 0.5) r = zebra(q, uTime * 5.0 + id * 2.1, spd, an, id);
+    else if (ty < 1.5) r = wilde(q, uTime * 4.6 + id * 2.1, spd, an, id);
+    else if (ty < 2.5) r = elephant(q, uTime * 3.0 + id, spd, an, id);
+    else if (ty < 3.5) r = giraffe(q, uTime * 3.4 + id, spd, an, id);
+    else if (ty < 5.5) r = egret(q, uTime * 6.0 + id, spd, an, id);
+    else r = elephant(q / 0.55, uTime * 4.5 + id, spd, an, id);
+    col = mix(col, r.rgb, r.a * vis);
+  }
+  // 第三遍：秃鹫（最高处）
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    vec2 dp = p - ob.xy;
+    if (dot(dp, dp) > 900.0) continue;
+    decode(ob, ty, id, vis, h, spd, an);
+    if (ty < 3.5 || ty > 4.5) continue;
+    float tn;
+    vec2 vd = vulture(rot(dp, -h) / 0.85, uTime * 1.5 + id, id, tn);
+    vec3 vc = vec3(0.19, 0.155, 0.12) * (0.9 + 0.3 * N(dp * 3.0 + id, 30.0).r) + 0.05 * ss(0.0, -3.0, vd.x);
+    col = mix(col, vc, cv(vd.x * 0.85) * vis * 0.7);
+  }
+  return col;
+}
+// 饮水的涟漪：大象鼻尖、涉禽啄水的位置，一圈圈往外散，互相叠加
+vec3 drinkRipples(vec2 p, vec3 col, float day) {
+  float ty, id, vis, h, spd, an;
+  float lit = 0.0, dark = 0.0;
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    decode(ob, ty, id, vis, h, spd, an);
+    float sc = ty > 5.5 ? 0.55 : 1.0, amt = 0.0, R = 1.0;
+    vec2 tip = ob.xy;
+    if ((ty < 2.5 && ty > 1.5) || ty > 5.5) { tip += rot(vec2(37.0 * sc, 0.0), h); amt = ss(0.5, 1.0, an); R = sc; }
+    else if (ty > 4.5 && ty < 5.5) { tip += rot(vec2(9.0, 0.0), h); amt = ss(0.3, 0.5, an) * (1.0 - ss(0.7, 0.95, an)); R = 0.25; }
+    if (amt < 0.01) continue;
+    vec2 dq = p - tip;
+    if (dot(dq, dq) > 3600.0 * R * R) continue;
+    float r = length(dq) + (N(p, 24.0).r - 0.5) * 2.0;
+    for (int k = 0; k < 3; k++) {
+      float cyc = fract(uTime * 0.4 + id * 0.37 + float(k) * 0.333);
+      float rad = (2.0 + cyc * 36.0) * R;
+      float f = amt * vis * pow(1.0 - cyc, 1.6) * ss(0.0, 0.12, cyc);
+      lit += (1.0 - ss(0.0, 1.6, abs(r - rad))) * f;
+      dark += (1.0 - ss(0.0, 2.2, abs(r - rad + 1.8))) * f * 0.7;
+    }
+  }
+  col *= 1.0 - 0.14 * clamp(dark, 0.0, 1.0);
+  return col + vec3(0.95, 1.0, 0.95) * clamp(lit, 0.0, 1.0) * 0.16 * (0.4 + 0.6 * day);
+}
+// 小细节：荫边晒太阳的蜥蜴（偶尔俯身点头），和荫边飘着的蝴蝶；位置跟着场走，图标挪走就慢慢淡出
+vec3 restDetails(vec2 p, vec3 col, float day) {
+  if (day < 0.05) return col;
+  const float G = 170.0;
+  vec2 c = floor(p / G);
+  float h0 = hash2(c + 91.0);
+  if (h0 < 0.5) {
+    vec2 cp = (c + 0.25 + 0.5 * vec2(hash2(c + 92.0), hash2(c + 93.0))) * G;
+    float fcp = field(cp);
+    float gate = ss(-6.0, -14.0, fcp) * ss(-40.0, -26.0, fcp) * ss(0.05, 0.4, day);
+    if (gate > 0.01) {
+      float ang = hash2(c + 94.0) * 6.28, t = uTime, ph = hash2(c + 95.0) * 40.0;
+      vec2 q = rot(p - cp, -ang);
+      if (abs(q.x) < 18.0 && abs(q.y) < 11.0) {
+        float bob = pow(max(0.0, sin(t * 0.55 + ph)), 10.0);
+        float br = 1.0 + 0.04 * sin(t * 1.7 + ph);
+        float tw = sin(t * 0.9 + ph) * 1.6 + sin(t * 2.3 + ph) * 0.6;
+        float body = (length(q / vec2(5.6 * br, 2.1 * br)) - 1.0) * 2.1;
+        float tail = cap(q, vec2(-5.0, 0.0), vec2(-9.0, tw * 0.5), 0.9);
+        tail = min(tail, cap(q, vec2(-9.0, tw * 0.5), vec2(-14.0, tw), 0.5));
+        float head = length(q - vec2(6.6, -bob * 0.4)) - 1.9;
+        float legs = min(cap(q, vec2(3.0, 1.6), vec2(4.6, 3.8), 0.5), min(cap(q, vec2(3.0, -1.6), vec2(4.6, -3.8), 0.5), min(cap(q, vec2(-3.0, 1.6), vec2(-4.8, 3.6), 0.5), cap(q, vec2(-3.0, -1.6), vec2(-4.8, -3.6), 0.5))));
+        float sh = min(min(body, tail), head);
+        vec3 lc = mix(vec3(0.42, 0.34, 0.24), vec3(0.56, 0.45, 0.3), ss(1.5, 0.0, abs(q.y)));
+        lc = mix(lc, vec3(0.9, 0.5, 0.16), cv(head) * 0.85);
+        col = mix(col, vec3(0.3, 0.24, 0.17), cv(legs) * gate * 0.8);
+        col = mix(col, lc, cv(min(sh, 1e3)) * gate);
+      }
+    }
+  }
+  float h1 = hash2(c + 101.0);
+  if (h1 < 0.5) {
+    vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 102.0), hash2(c + 103.0))) * G;
+    float fcp = field(cp);
+    float gate = ss(-4.0, 6.0, fcp) * ss(40.0, 24.0, fcp) * ss(0.05, 0.4, day);
+    if (gate > 0.01 && length(p - cp) < 40.0) {
+      float t = uTime, ph = hash2(c + 104.0) * 60.0;
+      vec2 o = vec2(sin(t * 0.5 + ph) * 14.0 + sin(t * 1.3 + ph * 2.0) * 5.0, cos(t * 0.4 + ph * 1.3) * 11.0 + sin(t * 1.1 + ph) * 3.0);
+      vec2 o2 = vec2(sin((t + 0.2) * 0.5 + ph) * 14.0 + sin((t + 0.2) * 1.3 + ph * 2.0) * 5.0, cos((t + 0.2) * 0.4 + ph * 1.3) * 11.0 + sin((t + 0.2) * 1.1 + ph) * 3.0);
+      vec2 bp = cp + o;
+      float hd = atan(o2.y - o.y, o2.x - o.x);
+      vec2 q = rot(p - bp, -hd);
+      float fl = abs(cos(t * 11.0 + ph));
+      col *= 1.0 - ss(2.5, -1.0, length(q - vec2(-1.0, 0.0) - vec2(2.5, 3.5)) - 2.2) * 0.14 * gate;
+      float w = min(length((q - vec2(0.0, 1.9 * fl)) / vec2(1.9, 1.5 * fl + 0.2)) - 1.0, length((q - vec2(0.0, -1.9 * fl)) / vec2(1.9, 1.5 * fl + 0.2)) - 1.0);
+      vec3 wc = mix(vec3(0.97, 0.85, 0.32), vec3(0.95, 0.95, 0.9), step(0.5, hash2(c + 105.0)));
+      col = mix(col, wc, ss(0.2, -0.2, w) * gate);
+      col = mix(col, vec3(0.12, 0.09, 0.06), ss(1.0, 0.4, length(q * vec2(1.0, 2.4)) ) * gate * 0.9);
+    }
+  }
+  return col;
+}
+vec3 live(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  float t = uTime, day = 1.0 - uNight;
+  float f = field(p);
+  float fg = ss(2.0, 16.0, f);
+  float gst = gust(p);
+  float wa = b.a;
+  // 下雨：水坑边的泥地被漫上来一点
+  if (uWx.y > 0.01) {
+    float ex = max(max(stat(p + vec2(9.0, 0.0)).a, stat(p - vec2(9.0, 0.0)).a), max(stat(p + vec2(0.0, 9.0)).a, stat(p - vec2(0.0, 9.0)).a));
+    wa = max(wa, ex * ss(0.0, 0.8, uWx.y) * 0.85);
+    col = mix(col, col * vec3(0.78, 0.72, 0.68), uWx.y * 0.5 * (1.0 - wa));
+  }
+  // 草：阵风扫过的明暗波浪，顺着风梳的方向
+  vec2 rq = rot(p, -0.35);
+  float streak = N(p - WDIR * t * (26.0 + 90.0 * uWx2.x), 170.0).g - 0.5;
+  col *= 1.0 + ((gst - 0.45) * 0.14 + streak * 0.1 * gst) * ss(-10.0, 40.0, f) * (1.0 - wa);
+  col = restDetails(p, col, day);
+  if (wa > 0.004) {
+    vec3 wc = col;
+    vec2 dis = (N(p + vec2(t * 4.0, t * 1.5), 70.0).rg - 0.5) * 10.0;
+    float cf = N(p + dis + vec2(-t * 6.0, 0.0), 500.0).r * 0.6 + N(p + dis + 9.0, 160.0).g * 0.4;
+    vec3 sky = mix(vec3(0.76, 0.78, 0.62), vec3(0.08, 0.12, 0.2), uNight);
+    wc = mix(wc, sky, 0.14 + 0.16 * ss(0.35, 0.8, cf));
+    float g1 = N(p + vec2(t * 8.0, t * 3.0), 24.0).r, g2 = N(p - vec2(t * 5.0, -t * 6.0) + 9.0, 17.0).g;
+    wc += vec3(1.0, 0.97, 0.85) * ss(0.78, 0.98, (g1 + g2) * 0.5) * 0.35 * day;
+    wc = drinkRipples(p, wc, day);
+    if (uWx.y > 0.01) {
+      const float RG = 30.0;
+      vec2 rc = floor(p / RG);
+      float rh = hash2(rc + 5.0), cyc = fract(t * (0.6 + 0.5 * rh) + rh * 9.0);
+      vec2 rp = (rc + 0.25 + 0.5 * vec2(hash2(rc + 6.0), hash2(rc + 7.0))) * RG;
+      float rr = length(p - rp), rad = cyc * 12.0;
+      float ring = (1.0 - ss(0.0, 1.3, abs(rr - rad))) * (1.0 - cyc) * ss(0.0, 0.1, cyc) * step(rh, 0.7);
+      wc += vec3(0.9, 0.95, 1.0) * ring * 0.2 * uWx.y;
+    }
+    if (uNight > 0.02) {
+      vec2 m1 = p - WH1.xy, m2 = p - WH2.xy;
+      float lobe = exp(-dot(m1, m1) / (WH1.z * WH1.z * 0.12 + 1.0)) + 0.7 * exp(-dot(m2, m2) / (WH2.z * WH2.z * 0.12 + 1.0));
+      float bands = ss(0.1, 0.85, 0.5 + 0.5 * sin(p.y * 0.3 + (N(p + vec2(0.0, t * 5.0), 70.0).r - 0.5) * 9.0 - t * 0.6));
+      wc += vec3(0.8, 0.9, 1.0) * lobe * (0.3 + 0.7 * bands) * 0.42 * uNight;
+      vec2 sc = floor(p / 11.0);
+      float sh = hash2(sc + 3.0);
+      if (sh < 0.1) {
+        vec2 sp = (sc + 0.3 + 0.4 * vec2(hash2(sc + 4.0), hash2(sc + 5.0))) * 11.0 + vec2(sin(t * 0.8 + sh * 40.0), cos(t * 0.7 + sh * 30.0)) * 0.8;
+        wc += vec3(0.8, 0.9, 1.0) * exp(-dot(p - sp, p - sp) / 1.4) * (0.5 + 0.5 * sin(t * 1.7 + sh * 300.0)) * 0.45 * uNight;
+      }
+    }
+    col = mix(col, wc, wa);
+  }
+  col = animals(p, col, fg, day, gst);
+  // 金色时刻：带灰尘的暖色空气
+  col = mix(col, vec3(1.0, 0.78, 0.45), uWx2.y * 0.1 * (0.4 + 0.6 * gst) * day);
+  col = moon(col, uNight);
+  col = mix(col, col * vec3(0.94, 1.0, 1.1) + vec3(0.0, 0.006, 0.02), uNight);
+  // 夜里：草丛里一对一对的眼睛
+  if (uNight > 0.3) {
+    const float EG = 150.0;
+    vec2 c = floor(p / EG);
+    float h = hash2(c + 111.0);
+    if (h < 0.3) {
+      vec2 cp = (c + 0.25 + 0.5 * vec2(hash2(c + 112.0), hash2(c + 113.0))) * EG;
+      float gate = ss(40.0, 90.0, field(cp)) * ss(10.0, 40.0, wd(cp)) * ss(0.3, 0.9, uNight);
+      float ph = fract(uTime * 0.09 + h * 9.0);
+      float on = ss(0.0, 0.08, ph) * (1.0 - ss(0.7, 0.78, ph));
+      float ea = hash2(c + 114.0) * 6.28;
+      vec2 off = vec2(cos(ea), sin(ea)) * 2.3;
+      vec3 ec = h < 0.15 ? vec3(0.95, 0.85, 0.3) : vec3(0.55, 1.0, 0.65);
+      float r1 = length(p - cp - off), r2 = length(p - cp + off);
+      float gl = exp(-r1 * r1 / 1.6) + exp(-r2 * r2 / 1.6) + 0.12 * (exp(-r1 * r1 / 24.0) + exp(-r2 * r2 / 24.0));
+      col += ec * gl * 0.9 * gate * on;
+    }
+  }
+  return col;
+}
+`,
+  init() {
+    this.holes = [null, null]; this.hv = 0; this.uid = 0; this.anch = [];
+    this.el = []; this.gi = []; this.vu = []; this.bd = [];
+    const night = () => nn();
+    this.life = makeLife([
+      { type: 0, n: () => Math.round(P.herds * 5), get speed() { return 24 * (1 - 0.82 * night()); }, turn: 0.7, mode: 'any', avoid: 46, lostAt: 30, flock: true, get groups() { return Math.max(1, Math.round(P.herds)); }, flockR: 150, sepR: 22, wander: 0.5 },
+      { type: 1, n: () => Math.round(P.herds * 5), get speed() { return 21 * (1 - 0.82 * night()); }, turn: 0.7, mode: 'any', avoid: 46, lostAt: 30, flock: true, get groups() { return Math.max(1, Math.round(P.herds)); }, flockR: 150, sepR: 22, wander: 0.5 },
+    ]);
+  },
+  onResize() { this.life.reset(); this.anch = []; this.holes = [null, null]; this.el = []; this.gi = []; this.vu = []; this.bd = []; },
+  onSeed() { this.holes = [null, null]; },
+  onField() { this.placeHoles(); },
+  onSettings() { this.placeHoles(); },
+  // 水坑：位置由 JS 选（要离图标够远），着色器按 P._w1x… 画；只有当前位置不合适时才换，不会乱跳
+  placeHoles() {
+    if (!FB) return;
+    const w = P.water, rs = w < 0.04 ? [0, 0] : [48 + 95 * w, 30 + 60 * w];
+    const u = { x0: SAFE.l + 40, x1: W - SAFE.r - 40, y0: SAFE.t + 40, y1: H - SAFE.b - 40 };
+    for (let k = 0; k < 2; k++) {
+      const h = this.holes[k] || (this.holes[k] = { x: 0, y: 0, r: 0, ok: false }), r = rs[k], other = this.holes[1 - k];
+      if (!r) { h.r = 0; h.ok = false; continue; }
+      const sOf = (x, y) => sampleArr(FB.s, x, y);
+      const valid = (x, y) => x > u.x0 + r * 0.6 && x < u.x1 - r * 0.6 && y > u.y0 + r * 0.5 && y < u.y1 - r * 0.5 && sOf(x, y) > r + 80 &&
+        !(other && other.ok && Math.hypot(x - other.x, y - other.y) < other.r + r + 140);
+      if (h.ok && valid(h.x, h.y)) { h.r = r; continue; }
+      let bx = h.x, by = h.y, bs = -1e9, found = false;
+      for (let i = 0; i < 300 && !found; i++) {
+        const x = u.x0 + Math.random() * (u.x1 - u.x0), y = u.y0 + Math.random() * (u.y1 - u.y0);
+        if (valid(x, y)) { bx = x; by = y; found = true; } else { const s = sOf(x, y); if (s > bs) { bs = s; bx = x; by = y; } }
+      }
+      h.x = bx; h.y = by; h.r = r; h.ok = true; this.hv++;
+    }
+    const a = this.holes[0], b = this.holes[1];
+    P._w1x = a && a.ok ? a.x : 0; P._w1y = a && a.ok ? a.y : 0; P._w1r = a && a.ok ? a.r : 0;
+    P._w2x = b && b.ok ? b.x : 0; P._w2y = b && b.ok ? b.y : 0; P._w2r = b && b.ok ? b.r : 0;
+    cacheOK = false;
+  },
+  inHole(x, y, m) {
+    for (let k = 0; k < 2; k++) {
+      const h = this.holes[k]; if (!h || !h.ok || !h.r) continue;
+      const a = 0.5 + (k ? 1.7 : 0), c = Math.cos(a), s = Math.sin(a), dx = x - h.x, dy = y - h.y;
+      if (Math.hypot(c * dx - s * dy, (s * dx + c * dy) / 0.72) < h.r * m) return k + 1;
+    }
+    return 0;
+  },
+  rimPt(hi, th, mult = 1.18, add = 12) {
+    const h = this.holes[hi], a = 0.5 + (hi ? 1.7 : 0), R = h.r * mult + add;
+    const u = Math.cos(th) * R, v = Math.sin(th) * R * 0.72, c = Math.cos(a), s = Math.sin(a);
+    return { x: h.x + c * u + s * v, y: h.y - s * u + c * v };
+  },
+  thetaOf(hi, x, y) {
+    const h = this.holes[hi], a = 0.5 + (hi ? 1.7 : 0), c = Math.cos(a), s = Math.sin(a), dx = x - h.x, dy = y - h.y;
+    return Math.atan2((s * dx + c * dy) / 0.72, c * dx - s * dy);
+  },
+  usable() { return { x0: SAFE.l + 30, x1: W - SAFE.r - 30, y0: SAFE.t + 30, y1: H - SAFE.b - 30 }; },
+  openSpot(minS) {
+    const u = this.usable(); let x = (u.x0 + u.x1) / 2, y = (u.y0 + u.y1) / 2;
+    for (let i = 0; i < 90; i++) {
+      x = u.x0 + Math.random() * (u.x1 - u.x0); y = u.y0 + Math.random() * (u.y1 - u.y0);
+      if (curS(x, y) > minS && !this.inHole(x, y, 1.4)) break;
+    }
+    return { x, y };
+  },
+  // 朝目标走：转向有角速度上限，速度缓动；前方是图标场或水就拐开
+  walk(m, dt, tx, ty, speed, turn, avoid) {
+    const A = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    let st = tx === null ? 0 : A(m.a, Math.atan2(ty - m.y, tx - m.x)) * 2.0;
+    if (speed > 0.5) {
+      const look = 38 + speed, fx = m.x + Math.cos(m.a) * look, fy = m.y + Math.sin(m.a) * look;
+      if (FB && curS(fx, fy) < avoid) {
+        const sl = curS(m.x + Math.cos(m.a - 0.7) * look, m.y + Math.sin(m.a - 0.7) * look), sr = curS(m.x + Math.cos(m.a + 0.7) * look, m.y + Math.sin(m.a + 0.7) * look);
+        st += (sr > sl ? 1 : -1) * 3;
+      }
+      const hk = this.inHole(fx, fy, 1.06);
+      if (hk && !(m.rimOK)) { const h = this.holes[hk - 1]; st += A(m.a, Math.atan2(m.y - h.y, m.x - h.x)) * 3; }
+    }
+    m.a += Math.max(-1, Math.min(1, st)) * turn * dt;
+    m.v += (speed - m.v) * Math.min(1, dt * 1.5);
+    m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt;
+  },
+  fadeM(m, dt, target, margin) {
+    if (!m.lost && curS(m.x, m.y) < margin) m.lost = true;
+    const tg = (m.lost || m.dead) ? 0 : target;
+    const rate = tg < m.vis ? (m.lost ? 2.2 : 0.5) : 0.45;
+    m.vis += Math.max(-rate * dt, Math.min(rate * dt, tg - m.vis));
+    if (m.dead && m.vis <= 0.001) m.gone = true;
+    if (m.lost && m.vis <= 0.001) { m.lost = false; const s = this.openSpot(110); m.x = s.x; m.y = s.y; m.v = 0; m.state = 'go'; m.rim = null; m.tgt = null; m.a = Math.random() * 6.28; }
+  },
+  syncMovers() {
+    const fix = (arr, want, make) => {
+      const live = arr.filter(m => !m.dead);
+      for (let i = live.length; i < want; i++) arr.push(make(i));
+      for (let i = want; i < live.length; i++) live[i].dead = true;
+      for (let i = arr.length - 1; i >= 0; i--) if (arr[i].gone) arr.splice(i, 1);
+    };
+    const mk = (extra) => { const s = this.openSpot(120); return Object.assign({ x: s.x, y: s.y, a: Math.random() * 6.28, v: 0, vis: 0, uid: this.uid++, state: 'go', tm: 0, dk: 0 }, extra); };
+    const fam = Math.round(P.elephants);
+    fix(this.el, fam * 3, i => mk({ fam: Math.floor(i / 3), role: i % 3 }));
+    fix(this.gi, 2, i => mk({ state: 'walk', br: 0 }));
+    fix(this.vu, 3, i => { const m = mk({ cx: W * (0.25 + 0.25 * i), cy: H * (0.3 + 0.2 * (i % 2)), R: 80 + Math.random() * 70, th: Math.random() * 6.28, w: (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.08), vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 6 }); return m; });
+    const nb = (P.water < 0.04) ? 0 : 6;
+    fix(this.bd, nb, i => mk({ hi: i % 2, th: Math.random() * 6.28, off: 0.95 + Math.random() * 0.2, mode: 'walk', tm: 3 + Math.random() * 5, pk: 0, fl: 0, dir: Math.random() < 0.5 ? -1 : 1, hv: -1, ra: 1 }));
+  },
+  stepEl(e, dt, night) {
+    const A = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const L = e.role ? this.el.find(o => o.fam === e.fam && !o.role && !o.gone) : null;
+    this.fadeM(e, dt, 1, 30);
+    if (e.lost || e.vis < 0.02) return;
+    const slow = 1 - 0.45 * night;
+    let tx = null, ty = 0, sp = 0, dr = 0, face = null;
+    e.rimOK = false;
+    const hs = [0, 1].filter(i => this.holes[i] && this.holes[i].ok && this.holes[i].r > 0);
+    if (!e.role) {
+      if (e.state === 'go') {
+        if (!hs.length) { e.state = 'leave'; e.tgt = this.openSpot(150); e.tm = 25; }
+        else {
+          if (!e.rim || e.rim.hv !== this.hv || !hs.includes(e.hi)) {
+            let bi = hs[0];
+            for (const i of hs) if (Math.hypot(this.holes[i].x - e.x, this.holes[i].y - e.y) < Math.hypot(this.holes[bi].x - e.x, this.holes[bi].y - e.y)) bi = i;
+            e.hi = bi; e.th = this.thetaOf(bi, e.x, e.y) + (Math.random() - 0.5) * 0.8; e.rim = { hv: this.hv };
+          }
+          const p = this.rimPt(e.hi, e.th), d = Math.hypot(p.x - e.x, p.y - e.y);
+          tx = p.x; ty = p.y; e.rimOK = d < 70; sp = 16 * slow * Math.max(0.25, Math.min(1, d / 50));
+          if (d < 12) { e.state = 'drink'; e.tm = 10 + Math.random() * 9 + night * 8; }
+        }
+      } else if (e.state === 'drink') {
+        const h = this.holes[e.hi];
+        if (!h || !h.ok || !e.rim || e.rim.hv !== this.hv) { e.state = 'leave'; e.tgt = this.openSpot(150); e.tm = 25; }
+        else {
+          dr = 1; face = Math.atan2(h.y - e.y, h.x - e.x); e.rimOK = true;
+          e.tm -= dt;
+          if (e.tm < 0) { e.state = 'leave'; e.tm = 40; let best = null, bd = 0; for (let i = 0; i < 12; i++) { const s = this.openSpot(150), d = Math.hypot(s.x - e.x, s.y - e.y); if (d > bd) { bd = d; best = s; } } e.tgt = best; }
+        }
+      } else if (e.state === 'leave') {
+        tx = e.tgt.x; ty = e.tgt.y; sp = 15 * slow; e.tm -= dt;
+        if (Math.hypot(tx - e.x, ty - e.y) < 30 || e.tm < 0) { e.state = 'rest'; e.tm = 5 + Math.random() * 10; }
+      } else { e.tm -= dt; if (e.tm < 0) { e.state = 'go'; e.rim = null; } }
+    } else if (L) {
+      if (L.state === 'drink' && L.rim && this.holes[L.hi] && this.holes[L.hi].ok) {
+        const p = this.rimPt(L.hi, L.th + 0.42 * (e.role === 1 ? 1 : -1)), d = Math.hypot(p.x - e.x, p.y - e.y);
+        tx = p.x; ty = p.y; e.rimOK = d < 70; sp = Math.min(20, d * 0.8) * slow;
+        if (d < 14) { dr = 1; sp = 0; const h = this.holes[L.hi]; face = Math.atan2(h.y - e.y, h.x - e.x); }
+      } else {
+        const bx = L.x - Math.cos(L.a) * 34 * e.role - Math.sin(L.a) * (e.role === 1 ? 14 : -14), by = L.y - Math.sin(L.a) * 34 * e.role + Math.cos(L.a) * (e.role === 1 ? 14 : -14);
+        const d = Math.hypot(bx - e.x, by - e.y);
+        tx = bx; ty = by; sp = d < 6 ? Math.max(0, L.v) : Math.min(30, 4 + d * 0.9);
+      }
+    } else { sp = 0; }
+    if (face !== null) e.a += Math.max(-0.8, Math.min(0.8, A(e.a, face) * 1.5)) * dt;
+    e.dk += (dr - e.dk) * Math.min(1, dt * (dr ? 0.8 : 1.4));
+    this.walk(e, dt, dr ? null : tx, ty, dr ? 0 : sp, 0.6, 44);
+  },
+  stepGi(g, dt, night) {
+    this.fadeM(g, dt, 1, 30);
+    if (g.lost || g.vis < 0.02) return;
+    const slow = 1 - 0.4 * night;
+    if (g.state === 'walk') {
+      if (!g.tgt) {
+        const u = this.usable(); let best = null;
+        for (let i = 0; i < 160 && !best; i++) {
+          const x = u.x0 + Math.random() * (u.x1 - u.x0), y = u.y0 + Math.random() * (u.y1 - u.y0), s = curS(x, y), d = Math.hypot(x - g.x, y - g.y);
+          if (s > 78 && s < 150 && d > 70 && d < 450 && !this.inHole(x, y, 1.4)) best = { x, y };
+        }
+        g.tgt = best || this.openSpot(100);
+      }
+      const d = Math.hypot(g.tgt.x - g.x, g.tgt.y - g.y);
+      this.walk(g, dt, g.tgt.x, g.tgt.y, 9.5 * slow * Math.max(0.3, Math.min(1, d / 40)), 0.7, 44);
+      g.br += (0 - g.br) * Math.min(1, dt * 1.2);
+      if (d < 16) { g.state = 'browse'; g.tm = 5 + Math.random() * 7; }
+    } else {
+      this.walk(g, dt, null, 0, 0, 0.7, 44);
+      g.br += (1 - g.br) * Math.min(1, dt * 0.9);
+      g.tm -= dt; if (g.tm < 0) { g.state = 'walk'; g.tgt = null; }
+    }
+  },
+  stepVu(v, dt, night, day) {
+    const tg = day;
+    v.vis += Math.max(-0.5 * dt, Math.min(0.4 * dt, tg - v.vis));
+    const u = this.usable();
+    v.cx += v.vx * dt; v.cy += v.vy * dt;
+    if (v.cx < u.x0 || v.cx > u.x1) v.vx = -v.vx; if (v.cy < u.y0 + 60 || v.cy > u.y1 - 60) v.vy = -v.vy;
+    v.th += v.w * dt;
+    v.x = v.cx + v.R * Math.cos(v.th); v.y = v.cy + v.R * 0.8 * Math.sin(v.th);
+    const dx = -v.R * Math.sin(v.th) * v.w + v.vx, dy = v.R * 0.8 * Math.cos(v.th) * v.w + v.vy;
+    const ta = Math.atan2(dy, dx);
+    v.a = v.hd === undefined ? ta : v.a + Math.atan2(Math.sin(ta - v.a), Math.cos(ta - v.a)) * Math.min(1, dt * 4); v.hd = 1;
+  },
+  stepBd(b, dt, day) {
+    const A = (a, c) => Math.atan2(Math.sin(c - a), Math.cos(c - a));
+    const h = this.holes[b.hi];
+    if (!h || !h.ok || !h.r) { b.vis = Math.max(0, b.vis - 0.5 * dt); return; }
+    if (b.hv !== this.hv) { b.hv = this.hv; b.lost = true; }
+    const px = b.x, py = b.y;
+    if (!b.lost && curS(b.x, b.y) < 12) b.lost = true;
+    const tg = (b.lost || b.dead) ? 0 : day;
+    const rate = tg < b.vis ? (b.lost ? 2.2 : 0.5) : 0.45;
+    b.vis += Math.max(-rate * dt, Math.min(rate * dt, tg - b.vis));
+    if (b.dead && b.vis <= 0.001) b.gone = true;
+    if (b.lost && b.vis <= 0.001) { b.lost = false; b.th = Math.random() * 6.28; b.mode = 'walk'; b.ra = b.off; b.fl = 0; const p = this.rimPt(b.hi, b.th, b.ra, 6); b.x = p.x; b.y = p.y; }
+    // 有动物走近水边：飞起来绕一圈再落下
+    if (b.mode !== 'fly' && b.vis > 0.5) {
+      const near = o => o.vis > 0.5 && o.v > 3 && Math.hypot(o.x - b.x, o.y - b.y) < 70;
+      if (this.el.some(near) || this.gi.some(near) || this.life.agents.some(o => o.vis > 0.5 && o.v > 5 && Math.hypot(o.x - b.x, o.y - b.y) < 45)) { b.mode = 'fly'; b.tm = 6 + Math.random() * 4; }
+    }
+    if (b.mode === 'fly') { b.tm -= dt; if (b.tm < 0) { b.mode = 'walk'; b.tm = 4 + Math.random() * 5; } }
+    else if (b.mode === 'peck') { b.tm -= dt; if (b.tm < 0) { b.mode = 'walk'; b.tm = 3 + Math.random() * 6; b.dir = Math.random() < 0.5 ? -1 : 1; } }
+    else { b.tm -= dt; if (b.tm < 0) { b.mode = 'peck'; b.tm = 2 + Math.random() * 3; } }
+    b.fl += ((b.mode === 'fly' ? 1 : 0) - b.fl) * Math.min(1, dt * (b.mode === 'fly' ? 1.6 : 0.9));
+    b.pk += ((b.mode === 'peck' ? 1 : 0) - b.pk) * Math.min(1, dt * 3);
+    const rt = b.mode === 'fly' ? 1.7 : b.off;
+    b.ra += (rt - b.ra) * Math.min(1, dt * 0.8);
+    const dth = (0.05 * (b.mode === 'walk' ? 1 : 0) * (1 - b.fl) + 0.62 * b.fl * 1) * b.dir;
+    b.th += dth * dt;
+    const p = this.rimPt(b.hi, b.th, b.ra, 6 + 40 * b.fl);
+    b.x += (p.x - b.x) * Math.min(1, dt * (4 + 2 * b.fl)); b.y += (p.y - b.y) * Math.min(1, dt * (4 + 2 * b.fl));
+    const mv = Math.hypot(b.x - px, b.y - py);
+    if (mv > 0.02) b.a += A(b.a, Math.atan2(b.y - py, b.x - px)) * Math.min(1, dt * 6);
+    b.v = mv / Math.max(dt, 1e-3);
+  },
+  objects: [],
+  step(dt, t) {
+    const night = nn(), day = 1 - sstep(0.25, 0.7, night);
+    const A = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    this.life.step(dt, t);
+    this.syncMovers();
+    const out = [];
+    const push = (x, y, a, type, vis, sp, an, uid) => {
+      if (out.length >= 48 || vis < 0.004 || !(x === x) || !(y === y)) return;
+      const h = Math.atan2(Math.sin(a), Math.cos(a));
+      out.push([x, y, h + 8 * (Math.round(Math.max(0, Math.min(1, sp)) * 15) + 16 * Math.round(Math.max(0, Math.min(1, an)) * 16)), type + 8 * (uid % 40) + Math.min(1, vis) * 0.99]);
+    };
+    // 斑马、角马：朝同一个大方向慢慢迁徙，给大象让路，不下水
+    for (const g of this.life.agents) {
+      if (g.uid === undefined) {
+        g.uid = this.uid++; g.rest = 0;
+        const k = g.grp || 0;
+        if (!this.anch[k]) this.anch[k] = this.openSpot(130);
+        const an = this.anch[k];
+        g.x = an.x + (Math.random() - 0.5) * 110; g.y = an.y + (Math.random() - 0.5) * 70; g.a = (g.grp || 0) * 2.4;
+        if (FB && curS(g.x, g.y) < 60) { g.x = an.x; g.y = an.y; }
+        g.vis = night < 0.5 ? 1 : g.vis;
+      }
+      g.rest += (sstep(0.45, 0.8, night) - g.rest) * Math.min(1, dt * 0.6);
+      if (g.vis <= 0.01) continue;
+      const mig = (g.grp || 0) * 2.4 + 0.6 * Math.sin(t * 0.02 + (g.grp || 0));
+      g.a += A(g.a, mig) * 0.3 * dt * (1 - night);
+      for (const e of this.el) {
+        if (e.vis < 0.2) continue;
+        const dx = g.x - e.x, dy = g.y - e.y, d = Math.hypot(dx, dy);
+        if (d < 120 && d > 1) { const k = 1 - d / 120; g.a += Math.max(-1, Math.min(1, A(g.a, Math.atan2(dy, dx)) * 1.5)) * k * 1.6 * dt; g.v += (Math.min(g.v, 8) - g.v) * k * dt; }
+      }
+      const hk = this.inHole(g.x, g.y, 1.05);
+      if (hk) { const h = this.holes[hk - 1]; g.a += A(g.a, Math.atan2(g.y - h.y, g.x - h.x)) * 2.5 * dt; const d = Math.hypot(g.x - h.x, g.y - h.y) || 1; g.x += (g.x - h.x) / d * 14 * dt; g.y += (g.y - h.y) / d * 14 * dt; }
+      push(g.x, g.y, g.a, g.sp.type, g.vis, g.v / 26, g.rest, g.uid);
+    }
+    for (const e of this.el) this.stepEl(e, dt, night);
+    for (const g of this.gi) this.stepGi(g, dt, night);
+    for (const v of this.vu) this.stepVu(v, dt, night, day);
+    for (const b of this.bd) this.stepBd(b, dt, day);
+    // 大动物互相推开（象、长颈鹿），不重叠
+    const bigs = this.el.concat(this.gi);
+    for (let i = 0; i < bigs.length; i++) for (let j = i + 1; j < bigs.length; j++) {
+      const a = bigs[i], b = bigs[j];
+      if (a.vis < 0.2 || b.vis < 0.2) continue;
+      const lim = (a.role === 2 || b.role === 2) ? 26 : 36, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      if (d < lim) { const m = (lim - d) * Math.min(1, dt * 3) * 0.5; a.x -= dx / d * m; a.y -= dy / d * m; b.x += dx / d * m; b.y += dy / d * m; }
+    }
+    for (const e of this.el) push(e.x, e.y, e.a, e.role === 2 ? 6 : 2, e.vis, e.v / 18, e.dk, e.uid);
+    for (const g of this.gi) push(g.x, g.y, g.a, 3, g.vis, g.v / 12, g.br, g.uid);
+    for (const b of this.bd) push(b.x, b.y, b.a, 5, b.vis, Math.min(1, b.v / 10) * (1 - b.fl), b.fl > 0.02 ? Math.max(0.5 * b.pk * (1 - b.fl), 0) + b.fl * (1 - 0.5 * b.pk * (1 - b.fl)) : 0.5 * b.pk, b.uid);
+    for (const v of this.vu) push(v.x, v.y, v.a, 4, v.vis, 0, 0, v.uid);
+    this.objects = out;
+  },
+};
+function nn() { return typeof nightNow === 'number' ? nightNow : 0; }
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

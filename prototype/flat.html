@@ -68,6 +68,7 @@
   #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
   body.preview #ghosts { display: block; }
   .ghost { position: absolute; }
+  .ghost.widget { border-radius: 16px; background: rgba(255,255,255,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
   .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
     background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
   .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
@@ -152,19 +153,25 @@
 /* ======================================================================
    参数
    ====================================================================== */
-const CELL_W = 76, CELL_H = 100, GRID_X0 = 4, GRID_Y0 = 6, TASKBAR = 48;
+const CELL_W = 76, CELL_H = 100;
 const STEP = 5;
 const MORPH_MS = 1800;
 
 const QS = new URLSearchParams(location.search);
+// 系统占用的屏幕边（CSS px）。Windows：任务栏默认在下方 48px；macOS：宿主用 ?safe=上,右,下,左 传入菜单栏和程序坞（程序坞可在左 / 右 / 下，自动隐藏时几乎为 0）
+const SAFE = (v => v.length === 4 && v.every(n => Number.isFinite(n) && n >= 0) ? { t: v[0], r: v[1], b: v[2], l: v[3] } : { t: 0, r: 0, b: 48, l: 0 })
+  ((QS.get('safe') || '').split(',').filter(s => s !== '').map(Number));
+const GRID_X0 = SAFE.l + 4, GRID_Y0 = SAFE.t + 6, TASKBAR = SAFE.b;
+const usableMid = () => [(SAFE.l + W - SAFE.r) / 2, (SAFE.t + H - TASKBAR) / 2];
 const WALL = QS.has('wallpaper');      // 壁纸模式：桌面宿主加载，消息来自宿主
 const PREVIEW = QS.has('preview');     // 预览模式：设置窗口里的缩略预览（iframe），消息来自父页面
+const SHOW_DIAGNOSTICS = !(WALL || PREVIEW); // 托管模式隐藏面板，不同步读回 GPU 或更新隐藏统计、时钟
 // 默认值要和 themes.json 里海边主题的 default 保持一致
 // 海浪（speed、runup、wave、spacing、waves）和 grain、quality 不再开放调节，固定为这里的值
 const P = {
   sigma: 85, warp: 34, shallow: 260, shoal: 110,
   speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
-  kayaks: 2, birds: 3, palms: 4, debug: false, snap: true, cap30: true,
+  kayaks: 2, birds: 3, palms: 4, night: 0, widgetLand: 1, debug: false, snap: true, cap30: true,
 };
 const DEFAULTS = Object.assign({}, P);
 const SLIDERS = [
@@ -307,7 +314,8 @@ function computeField(rects) {
   const sig = P.sigma, is1 = 1 / (sig * sig);
   const wa = P.warp * 2.2, wmax = wa * 0.5;
   for (const r of rects) {
-    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const sk = r.sk ?? 1, isr = is1 / (sk * sk);           // sk：这一块的铺开倍数（小组件用 widgetLand）
+    const R = 5.5 * sig * sk + Math.max(r.hw, r.hh) * 0.5 + wmax;
     const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
     const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
     const chw = r.hw * 0.5, chh = r.hh * 0.5;
@@ -316,7 +324,7 @@ function computeField(rects) {
       const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
       let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
       if (dx < 0) dx = 0; if (dy < 0) dy = 0;
-      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * isr);
     }
   }
   // 下限 = 计算范围边缘处的贡献值：范围内外算出的"离岸距离"一致，深海不会出现方框状的接缝
@@ -353,6 +361,7 @@ uniform vec4 uKay[4];          // x, y, 朝向, 划桨相位
 uniform vec4 uRip[6];
 uniform float uBirdN;
 uniform vec4 uBird[8];         // x, y, 朝向, 翅膀展开程度
+uniform float uNight;                 // 夜晚：0 白天 → 1 夜里（宿主设置或按时钟自动），月光调色
 out vec4 o;
 
 // ---- 调色板（sRGB）----
@@ -676,6 +685,12 @@ void main() {
   if (uDebug > 0.5) col = mix(col, vec3(0.9, 0.15, 0.15), 1.0 - ss(0.0, 1.5, abs(s0)));
   // 印刷感：整体再叠一层极轻的颗粒
   col *= 1.0 + (g2 - 0.5) * 0.035 * gAmt;
+  if (uNight > 0.001) {                  // 夜晚：去掉一部分饱和度、整体压暗偏蓝，亮处（云、浪花、沙）留一点月光
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 moon = mix(vec3(lum), col, 0.35) * vec3(0.46, 0.52, 0.64);     // 柔和的月光：偏灰蓝、不发紫
+    moon += vec3(0.04, 0.045, 0.06) * smoothstep(0.6, 0.95, lum);
+    col = mix(col, moon, uNight);
+  }
   o = vec4(col, 1.0);
 }`;
 
@@ -750,23 +765,31 @@ function uploadField(i, Fd) {
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
 }
 
-const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+// 小组件周围的陆地单独调（widgetLand：0 不给小组件陆地，1 和图标一样，2 加倍）
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }))
+  .concat(P.widgetLand > 0 ? widgets.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2, sk: P.widgetLand })) : []);
 function commit(fromEmpty = false) {
   const nf = computeField(iconRects());
   const target = 1 - toI;
-  if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
-  else if (curMix < 1) { FA = { s: FA.s.map((v, i) => v + (FB.s[i] - v) * curMix) }; uploadField(toI, FA); }   // 上一次还没变完：从当前的样子接着变（从上一次的终点开始会跳一下）
-  else FA = FB;
+  if (fromEmpty || !FA || !FB) { FA = computeField([]); uploadField(toI, FA); }
+  else if (curMix < 1) {
+    // 新图标消息从上一帧实际显示的岸线继续，不跳到尚未完成的目标。
+    const s = new Float32Array(FB.s.length), mix = curMix;
+    for (let i = 0; i < s.length; i++) s[i] = FA.s[i] * (1 - mix) + FB.s[i] * mix;
+    FA = { s };
+    uploadField(toI, FA);
+  } else FA = FB;
   FB = nf;
   uploadField(target, FB);
   fromI = toI; toI = target;
+  curMix = 0;                                    // 同一帧内再次更新时也从当前岸线继续
   morphT0 = performance.now();
   morphDur = fromEmpty ? 2600 : MORPH_MS;
 }
 function refresh() {
   FA = FB = computeField(iconRects());
   uploadField(toI, FB);
-  fromI = toI; morphT0 = -1e9;
+  fromI = toI; morphT0 = -1e9; curMix = 1;
 }
 
 /* ======================================================================
@@ -777,7 +800,7 @@ let curMix = 1;
 const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
 function spawnKayak() {
   for (let t = 0; t < 400; t++) {
-    const x = 60 + Math.random() * (W - 120), y = 60 + Math.random() * (H - TASKBAR - 120);
+    const x = SAFE.l + 60 + Math.random() * (W - SAFE.l - SAFE.r - 120), y = SAFE.t + 60 + Math.random() * (H - SAFE.t - TASKBAR - 120);
     if (curS(x, y) > 170 && kayaks.every(k => Math.hypot(k.x - x, k.y - y) > 160))
       return { x, y, h: Math.random() * Math.PI * 2, v: 7 + Math.random() * 4, ph: Math.random() * 6, wander: Math.random() * 100, fade: 0 };
   }
@@ -795,11 +818,11 @@ function stepKayaks(dt, now) {
     const k = kayaks[i];
     let heading = k.h;
     const ax = k.x + Math.cos(k.h) * 70, ay = k.y + Math.sin(k.h) * 70;
-    const margin = ax < 40 || ay < 40 || ax > W - 40 || ay > H - TASKBAR - 40;
+    const margin = ax < SAFE.l + 40 || ay < SAFE.t + 40 || ax > W - SAFE.r - 40 || ay > H - TASKBAR - 40;
     if (curS(ax, ay) < 150 || margin) {
       // 转向更深的水 / 画面中间
       let gx = curS(k.x + 10, k.y) - curS(k.x - 10, k.y), gy = curS(k.x, k.y + 10) - curS(k.x, k.y - 10);
-      if (margin) { gx += (W / 2 - k.x) * 0.02; gy += ((H - TASKBAR) / 2 - k.y) * 0.02; }
+      if (margin) { const [mx, my] = usableMid(); gx += (mx - k.x) * 0.02; gy += (my - k.y) * 0.02; }
       let d = Math.atan2(gy, gx) - k.h;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       heading += Math.sign(d) * Math.min(Math.abs(d), 0.7 * dt);
@@ -907,18 +930,19 @@ function seaward(x, y) {
   const gx = curS(x + 8, y) - curS(x - 8, y), gy = curS(x, y + 8) - curS(x, y - 8), l = Math.hypot(gx, gy) || 1;
   return [gx / l, gy / l];
 }
-const inScreen = (x, y, m) => x > m && y > m && x < W - m && y < H - TASKBAR - m;
+const inScreen = (x, y, m) => x > SAFE.l + m && y > SAFE.t + m && x < W - SAFE.r - m && y < H - TASKBAR - m;
 
 /* ======================================================================
    桌面图标（DOM）
    ====================================================================== */
 const desktop = document.getElementById('desktop');
+let widgets = [];                                 // macOS 桌面小组件的矩形（CSS px）：和图标一样参与地形，但分享时不画成示例图标
 let icons = [], layoutKind = 'mine', selected = null, drag = null, extraIdx = 0, layoutCapacity = 0;
 const grid = { cols: 1, rows: 1 };
-let DW = innerWidth, DH = innerHeight - TASKBAR;
+let DW = innerWidth - SAFE.r, DH = innerHeight - TASKBAR;
 const ripples = [];
 function computeGrid() {
-  DW = innerWidth; DH = innerHeight - TASKBAR;
+  DW = innerWidth - SAFE.r; DH = innerHeight - TASKBAR;
   grid.cols = Math.max(1, Math.floor((DW - GRID_X0) / CELL_W));
   grid.rows = Math.max(1, Math.floor((DH - GRID_Y0) / CELL_H));
 }
@@ -976,7 +1000,7 @@ function bindDrag(ic) {
     el.classList.remove('drag');
     if (!d.moved) return;
     let nx = cancel ? d.ox : d.ox + (e.clientX - d.sx), ny = cancel ? d.oy : d.oy + (e.clientY - d.sy);
-    nx = Math.min(Math.max(nx, 0), DW - ic.w); ny = Math.min(Math.max(ny, 0), DH - ic.h);
+    nx = Math.min(Math.max(nx, SAFE.l), DW - ic.w); ny = Math.min(Math.max(ny, SAFE.t), DH - ic.h);
     if (P.snap && !cancel) { const c = nearestFreeCell(nx + ic.w / 2, ny + ic.h / 2, ic); if (c) { nx = c.x; ny = c.y; } }
     if (Math.hypot(nx - d.ox, ny - d.oy) < 0.5) { setPos(ic, nx, ny); return; }
     const cx = nx + ic.w / 2, cy = ny + ic.h / 2;
@@ -1038,14 +1062,39 @@ function resize() {
 }
 
 const T0 = performance.now();
+// 动画时钟：只在播放时走（暂停、锁屏、睡眠期间停住），恢复时从停下的那一帧接着动，不会因为真实时间过去了而一下跳很远
+let animMs = 0, animLast = -1;
+function animClock(now) {
+  if (animLast >= 0 && !paused) animMs += Math.min(Math.max(now - animLast, 0), 100);
+  animLast = now;
+  return animMs / 1000;
+}
 let lastT = 0, fpsEMA = 0, frameN = 0, frameMs = 0;
 const ripBuf = new Float32Array(24), kayBuf = new Float32Array(16), birdBuf = new Float32Array(32);
 const px = new Uint8Array(4);
 let paused = false;                              // 宿主通知：前台窗口最大化 / 全屏 → 暂停
+/* ---------- 夜晚：设置里"关闭 / 开启 / 自动（按本机时钟，傍晚渐暗、清晨渐亮）"；切换时慢慢过渡 ---------- */
+let nightCur = -1;
+function nightTarget() {
+  if (P.night === 1) return 1;
+  if (P.night !== 2) return 0;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return Math.max(ss(18.5, 20, h), 1 - ss(5, 6.5, h));
+}
+function nightMix(dt) {
+  const t = nightTarget();
+  nightCur = nightCur < 0 ? t : nightCur + (t - nightCur) * Math.min(1, dt * 1.2);
+  return nightCur;
+}
+let nextT30 = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
-  if (P.cap30 && now - lastT < 31) return;
+  if (paused) { lastT = 0; nextT30 = 0; return; }
+  if (P.cap30) {                                    // 30fps 稳定节拍：固定 33.3ms 网格，4ms 提前量，不随 rAF 抖动
+    if (nextT30 && now + 4 < nextT30) return;
+    nextT30 = nextT30 && now - nextT30 < 60 ? nextT30 + 1000 / 30 : now + 1000 / 30;
+  }
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   if (lastT) fpsEMA = fpsEMA ? fpsEMA * 0.9 + (1 / dt) * 0.1 : 1 / dt;
   lastT = now;
@@ -1054,9 +1103,10 @@ function frame(now) {
   stepKayaks(dt, now);
   stepBirds(dt);
   draw(now);
-  if (++frameN % 10 === 0) updateStats();
+  if (++frameN % 10 === 0 && SHOW_DIAGNOSTICS) updateStats();
 }
 function draw(now) {
+  const animSec = draw.animSec = animClock(now);   // configureBeachPass 也要用（两个绘制 pass 共用同一时刻）
   ripBuf.fill(0);
   ripples.forEach((r, i) => { const age = (now - r.t0) / 1000; if (age < 3) ripBuf.set([r.x, r.y, age, r.str], i * 4); });
   kayBuf.fill(0);
@@ -1064,7 +1114,7 @@ function draw(now) {
   birdBuf.fill(0);
   birds.forEach((b, i) => birdBuf.set([b.x, b.y, b.h, 0.68 + 0.32 * Math.cos(b.ph)], i * 4));
 
-  const measure = frameN % 20 === 0, t0 = performance.now();
+  const measure = SHOW_DIAGNOSTICS && frameN % 20 === 0, t0 = measure ? performance.now() : 0;
   configureBeachPass(now, PR);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   drawMaldivesPalms(now, palmPR, configureBeachPass);
@@ -1084,7 +1134,9 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
   gl.uniform1f(U.uStep, STEP);
   gl.uniform1f(U.uMix, curMix);
-  gl.uniform1f(U.uTime, (now - T0) / 1000);
+  gl.uniform1f(U.uTime, draw.animSec);
+  gl.uniform1f(U.uNight, nightMix(Math.min(0.1, Math.max(0, (now - (draw.lastNightT || now)) / 1000))));
+  draw.lastNightT = now;
   gl.uniform1f(U.uSpeed, P.speed); gl.uniform1f(U.uRunup, P.runup);
   gl.uniform1f(U.uShallow, P.shallow); gl.uniform1f(U.uShoal, P.shoal); gl.uniform1f(U.uGrain, P.grain);
   gl.uniform1f(U.uWave, P.wave); gl.uniform1f(U.uSigma, P.sigma);
@@ -1183,7 +1235,7 @@ addEventListener('resize', () => {
     if (WALL || PREVIEW) { resize(); refresh(); kayaks.length = 0; syncKayaks(); return; }
     resize(); computeGrid();
     if (grid.cols * grid.rows > layoutCapacity && layoutCapacity < 40) { applyLayout(layoutKind); syncPanel(); return; }
-    for (const ic of icons) setPos(ic, Math.min(ic.x, Math.max(0, DW - ic.w)), Math.min(ic.y, Math.max(0, DH - ic.h)));
+    for (const ic of icons) setPos(ic, Math.min(ic.x, Math.max(SAFE.l, DW - ic.w)), Math.min(ic.y, Math.max(SAFE.t, DH - ic.h)));
     refresh();
     kayaks.length = 0; syncKayaks();
   }, 100);
@@ -1192,7 +1244,7 @@ function tickClock() {
   const d = new Date(), z = n => String(n).padStart(2, '0');
   document.getElementById('clock').innerHTML = `${z(d.getHours())}:${z(d.getMinutes())}<br>${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
-setInterval(tickClock, 15000); tickClock();
+if (SHOW_DIAGNOSTICS) { setInterval(tickClock, 15000); tickClock(); }
 
 /* ---------- 启动 ---------- */
 window.__dbg = {
@@ -1222,9 +1274,10 @@ function applySettings(v) {
   // 只接受面板上有的参数：已经去掉的选项（颗粒感、渲染精度）即使旧的设置文件里还存着也不生效
   let field = false, kay = false, bird = false;
   for (const k in v) {
-    if (!SLIDERS.some(s => s.key === k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if ((!SLIDERS.some(s => s.key === k) && k !== 'night' && k !== 'widgetLand') || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (k === 'widgetLand' && !(v[k] >= 0 && v[k] <= 2)) continue;
     P[k] = k === 'palms' ? Math.max(0, Math.min(10, Math.round(Number.isFinite(v[k]) ? v[k] : DEFAULTS.palms))) : v[k];
-    if (k === 'sigma' || k === 'warp') field = true;
+    if (k === 'sigma' || k === 'warp' || k === 'widgetLand') field = true;
     else if (k === 'kayaks') kay = true;
     else if (k === 'birds') bird = true;
   }
@@ -1235,7 +1288,8 @@ function applySettings(v) {
 
 function drawGhosts() {
   const box = document.getElementById('ghosts');
-  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('')
+    + widgets.map(ic => `<div class="ghost widget" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"></div>`).join('');
 }
 
 function startHostedMode() {
@@ -1247,21 +1301,37 @@ function startHostedMode() {
   icons = [];
   commit(true);                                   // 先是一片海
   syncBirds(false);
-  let first = true;
+  let first = true, firstIconsFrame = -1;
   const settlePaused = () => {
     if (!paused || !iconsSeen) return;
     curMix = 1; morphT0 = -1e9;                  // 暂停只冻结动画，首次地形和图标布局仍要完成
     draw(performance.now());
   };
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'pause') {
+      const next = PREVIEW ? false : m.v;
+      if (next === paused) return;
+      if (!next && curMix < 1) {
+        // 从实际显示的混合比例恢复时钟；分享功能也可能临时修改 paused。
+        const progress = curMix < 0.5 ? Math.sqrt(curMix / 2) : 1 - Math.sqrt((1 - curMix) / 2);
+        morphT0 = performance.now() - progress * morphDur;
+      }
+      paused = next;
+      // 首次布局尚未绘制时补上静态画面；已在过渡的岸线只冻结，不跳到终点。
+      if (paused && frameN === firstIconsFrame) settlePaused();
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // 物理像素 → CSS 像素
-    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    const rect = ([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k });
+    const valid = a => Array.isArray(a) ? a.filter(q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && q[2] > q[0] && q[3] > q[1]) : [];   // 宿主数据坏了也不让页面出错
+    icons = m.vis ? valid(m.r).map(rect) : [];
+    widgets = valid(m.w).map(rect);   // macOS 宿主另发桌面小组件（Windows 宿主没有这个字段）
     if (PREVIEW) drawGhosts();
     iconsSeen = true;
+    if (first) firstIconsFrame = frameN;
     commit(first);                                // 第一次：陆地从海里"长"出来；之后：岸线平滑移动
     if (first) { curMix = 1; kayaks.length = 0; syncKayaks(); curMix = 0; first = false; }
     settlePaused();
@@ -1273,7 +1343,7 @@ function startHostedMode() {
   }
   const host = window.chrome && window.chrome.webview;
   if (!host) return;
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.addEventListener('message', ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } if (m && typeof m === 'object') handle(m); });
   host.postMessage('ready');
 }
 </script>

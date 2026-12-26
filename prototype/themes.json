@@ -24,6 +24,16 @@
               "step": 1,
               "default": 72,
               "unit": "px"
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
             }
           ]
         },
@@ -76,6 +86,42 @@
               "default": 1
             }
           ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "月光下的配色；自动：按本机时间，傍晚渐暗、清晨渐亮",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 0
+            },
+            {
+              "key": "lantern",
+              "label": "男孩提灯",
+              "hint": "夜里男孩收起风筝，提一盏小灯",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "fireflies",
+              "label": "萤火虫",
+              "hint": "夜里草地上萤火虫的多少（白天不显示）",
+              "min": 0,
+              "max": 1,
+              "step": 0.05,
+              "default": 0.5,
+              "format": "percent"
+            }
+          ]
         }
       ]
     },
@@ -101,6 +147,16 @@
               "step": 1,
               "default": 85,
               "unit": "px"
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
             },
             {
               "key": "warp",
@@ -169,6 +225,4919 @@
               "step": 1,
               "default": 3,
               "unit": "只"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "月光下的配色；自动：按本机时间，傍晚渐暗、清晨渐亮",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lilypond",
+      "adaptive": true,
+      "name": "睡莲池",
+      "desc": "图标停在开阔的水面上，四周铺满睡莲叶和粉色睡莲，锦鲤在叶子下穿梭",
+      "page": "lilypond.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/lilypond.webp?v=5) center / cover no-repeat, radial-gradient(circle at 70% 40%, #8fc47a 0 14%, transparent 15%), radial-gradient(circle at 26% 66%, #a8cf86 0 12%, transparent 13%), #2c6a68",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "水面",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "空水面大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "pads",
+              "label": "睡莲叶",
+              "hint": "叶子铺得多密",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.75
+            }
+          ]
+        },
+        {
+          "name": "动物",
+          "params": [
+            {
+              "key": "koi",
+              "label": "锦鲤",
+              "hint": "池里游的锦鲤数量",
+              "min": 0,
+              "max": 8,
+              "step": 1,
+              "default": 5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水波",
+              "hint": "光标划过水面时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "睡莲晃动",
+              "hint": "波纹经过时睡莲叶跟着轻轻起伏",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "锦鲤反应",
+              "hint": "锦鲤被快速的光标惊走，光标停下后好奇地游近",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lagoon",
+      "adaptive": true,
+      "name": "环礁湖",
+      "desc": "图标是一座座白沙小岛，青绿浅水、暗色礁石和深蓝外海环绕，小鱼成群游过；夜里浪花发蓝光",
+      "page": "lagoon.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/lagoon.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 30% 40% at 30% 50%, #fbf1dc 60%, #a6ece0 70%, transparent 75%), linear-gradient(160deg, #57d6cf, #0f7fae)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "海岛",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "小岛大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 78
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "shallow",
+              "label": "浅水宽度",
+              "hint": "青绿色浅水往外铺多远",
+              "min": 80,
+              "max": 400,
+              "step": 1,
+              "unit": "px",
+              "default": 220
+            }
+          ]
+        },
+        {
+          "name": "海里",
+          "params": [
+            {
+              "key": "reef",
+              "label": "礁石",
+              "hint": "浅水外暗色礁石的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "fish",
+              "label": "鱼群",
+              "hint": "每 8 条小鱼算一群，鱼群会聚拢、转弯、散开",
+              "min": 0,
+              "max": 5,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水波",
+              "hint": "光标划过浅水时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "海洋生物反应",
+              "hint": "鱼群四散、大型动物避开、螃蟹躲起来",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lakeside",
+      "adaptive": true,
+      "name": "湖畔",
+      "desc": "图标在长满草的湖岸上，清水里看得见石头，云的倒影慢慢移动，鸭子划出 V 形水纹",
+      "page": "lakeside.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/lakeside.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 30% 45% at 25% 50%, #b5c97a 70%, transparent 74%), linear-gradient(120deg, #3fa79c, #1f8a8c)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "湖岸",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岸边大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 84
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "stones",
+              "label": "水底石头",
+              "hint": "浅水里能看见的石头",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "湖面",
+          "params": [
+            {
+              "key": "reflect",
+              "label": "云的倒影",
+              "hint": "湖面上云的倒影有多明显",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "ducks",
+              "label": "鸭子",
+              "hint": "湖上的鸭子数量",
+              "min": 0,
+              "max": 6,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水波",
+              "hint": "光标划过湖面时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "鸭子反应",
+              "hint": "鸭子被快速的光标吓得划水躲开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opensky",
+      "adaptive": true,
+      "name": "晴空",
+      "desc": "卡通蓝天，图标坐在棉花糖一样的云上，条纹热气球慢慢飘过；夜里星星出来、火焰一闪一闪",
+      "page": "opensky.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/opensky.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 26% 20% at 32% 42%, #fbfdff 60%, transparent 64%), radial-gradient(circle at 72% 64%, #e85b4a 0 4%, transparent 4.5%), linear-gradient(180deg, #3585d6, #8cc7ee)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "云",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "云团大小",
+              "hint": "图标所在的云从图标往外铺多远",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 72
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "cover",
+              "label": "天上的云",
+              "hint": "空旷的天上零星飘着的云有多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.3
+            },
+            {
+              "key": "flow",
+              "label": "流动速度",
+              "hint": "云飘多快、云团的鼓包变化多快",
+              "min": 0,
+              "max": 3,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天空",
+          "params": [
+            {
+              "key": "balloons",
+              "label": "热气球",
+              "hint": "在云后面飘过的热气球",
+              "min": 0,
+              "max": 6,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "云和气球让开",
+              "hint": "光标划过时云团散开、气球被推开，之后慢慢回来",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opensea",
+      "adaptive": true,
+      "name": "外海",
+      "desc": "俯看深蓝的大海，图标是长着灌木的沙洲，浪拍着岸，帆船拖着白色航迹驶过；夜里船上挂灯",
+      "page": "opensea.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/opensea.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 40% 50%, #5d8f3f 50%, #f4e2b8 60%, #49b8d4 70%, transparent 76%), linear-gradient(160deg, #1d5fc0, #0f3f8f)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "沙洲",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "沙洲大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "海面",
+          "params": [
+            {
+              "key": "caps",
+              "label": "白浪",
+              "hint": "海面上白色浪花的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "boats",
+              "label": "帆船",
+              "hint": "海上帆船的数量",
+              "min": 0,
+              "max": 6,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水波与浪沫",
+              "hint": "光标划过海面时荡开的波纹，浪峰闪着白色泡沫",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "海豚海鸥反应",
+              "hint": "海豚和海鸥被快速的光标惊得转向躲开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "woodland",
+      "adaptive": true,
+      "name": "林地",
+      "desc": "俯看一片树林，图标在开满小花的林间空地上，圆冠树和松树随风轻晃；夜里有萤火虫",
+      "page": "woodland.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/woodland.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 28% 26% at 48% 52%, #b9cf80 90%, transparent 94%), radial-gradient(circle at 16% 24%, #1f5a3a 9%, transparent 10%), radial-gradient(circle at 82% 30%, #2f6e6a 10%, transparent 11%), linear-gradient(160deg, #2d6a45, #2a5a48)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "空地",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "空地大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 76
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "flowers",
+              "label": "野花",
+              "hint": "空地上小花的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            }
+          ]
+        },
+        {
+          "name": "树林",
+          "params": [
+            {
+              "key": "wind",
+              "label": "风",
+              "hint": "树冠摇晃的幅度；0 表示无风",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "birds",
+              "label": "鸟",
+              "hint": "偶尔飞过树林的鸟",
+              "min": 0,
+              "max": 6,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "shimmer",
+              "label": "夏日热气",
+              "hint": "炎热午后整片林子轻轻晃动；0 为关闭",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "树冠沙沙作响",
+              "hint": "光标快速掠过时近处的树冠被扰动",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "动物会反应",
+              "hint": "鸟和蝴蝶飞散、鹿抬头、萤火虫聚向静止的光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blossom",
+      "adaptive": true,
+      "name": "花果园",
+      "desc": "米白纸上的水彩花树，粉、桃、杏色的透明树冠层层叠叠，墨线勾出枝干，花瓣随风飘落",
+      "page": "blossom.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/blossom.webp?v=5) center / cover no-repeat, radial-gradient(circle at 20% 30%, rgba(236,140,150,.6) 12%, transparent 13%), radial-gradient(circle at 70% 70%, rgba(248,196,160,.7) 13%, transparent 14%), radial-gradient(circle at 80% 26%, rgba(250,214,110,.55) 11%, transparent 12%), #f8f1e6",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "果园",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "留白大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 72
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "density",
+              "label": "花树密度",
+              "hint": "树种得多密",
+              "min": 0.2,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.75
+            }
+          ]
+        },
+        {
+          "name": "花瓣",
+          "params": [
+            {
+              "key": "petals",
+              "label": "飘落花瓣",
+              "hint": "随风飘的花瓣多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "溪水涟漪",
+              "hint": "光标划过小溪时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "花瓣被吹散",
+              "hint": "飘落的花瓣被光标推开、卷起",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "鸟会受惊",
+              "hint": "停在枝上的鸟被光标惊飞",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inktown",
+      "adaptive": true,
+      "name": "墨线小镇",
+      "desc": "米黄纸上钢笔画的小镇鸟瞰，房子沿街排开、小河穿城而过，图标在广场上；夜里窗户亮起来",
+      "page": "inktown.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/inktown.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 44% 52%, #f3eed0 92%, transparent 96%), linear-gradient(168deg, transparent 62%, #b8c9b0 62%, #b8c9b0 70%, transparent 70%), repeating-linear-gradient(90deg, #f6f0d8 0 12px, #4a3c30 12px 13px), #f2ecd4",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "广场",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "广场大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 64
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "小镇",
+          "params": [
+            {
+              "key": "river",
+              "label": "小河",
+              "hint": "穿城而过的小河",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            },
+            {
+              "key": "trees",
+              "label": "树",
+              "hint": "广场和院子里的树",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "墨线水环",
+              "hint": "光标划过河面时画出的墨线水环",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "燕子躲闪",
+              "hint": "光标快速划过时燕子拐开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rooftops",
+      "adaptive": true,
+      "name": "屋顶",
+      "desc": "俯看彩色老城：红褐瓦屋顶、粉黄蓝的墙，一条运河穿过，图标在石板广场上；夜里窗户亮成暖黄",
+      "page": "rooftops.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/rooftops.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 40% 54%, #eee8dc 92%, transparent 96%), repeating-linear-gradient(90deg, #cc4e38 0 13px, #efe6d6 13px 16px, #e0703f 16px 27px, #efe6d6 27px 30px), #efe6d6",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "广场",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "广场大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 64
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "城市",
+          "params": [
+            {
+              "key": "canal",
+              "label": "运河",
+              "hint": "穿城而过的运河",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            },
+            {
+              "key": "color",
+              "label": "彩色屋顶",
+              "hint": "蓝绿屋顶的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "运河水波",
+              "hint": "光标划过运河时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "晾衣随风",
+              "hint": "光标掠过时晾着的衣物被吹得飘动",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "鸽子惊飞",
+              "hint": "光标快速划过时鸽子避开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "atlas",
+      "adaptive": true,
+      "name": "旧地图集",
+      "desc": "泛黄纸上的手绘大陆，图标聚成内海，海岸画着水纹线，陆地上有山、树林、小镇和虚线小路",
+      "page": "atlas.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/atlas.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 24% 30% at 30% 44%, #e6dcc0 84%, #4a3520 86%, #4a3520 89%, transparent 92%), radial-gradient(ellipse 40% 50% at 62% 30%, #dcc597 0%, transparent 100%), #e8d7aa",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "海",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "海的大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 80
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "海岸曲折",
+              "hint": "海岸线弯弯绕绕的程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 46
+            }
+          ]
+        },
+        {
+          "name": "陆地",
+          "params": [
+            {
+              "key": "mountains",
+              "label": "山",
+              "hint": "山脉的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "forests",
+              "label": "树林",
+              "hint": "树林的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "rose",
+              "label": "罗盘",
+              "hint": "右下角的罗盘",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "墨线水环",
+              "hint": "光标划过海面时画出的墨线水环",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "海鸥躲闪",
+              "hint": "光标快速划过时海鸥拐开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "seachart",
+      "adaptive": true,
+      "name": "海图",
+      "desc": "泛黄的航海图：图标聚成海岛，岸外画着测深线，方位线铺满海面，帆船和鲸慢慢经过，灯塔夜里转着光",
+      "page": "seachart.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/seachart.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 25% 60% at 14% 50%, #d6ba85 70%, #4a3520 72%, transparent 76%), radial-gradient(ellipse 13% 24% at 70% 55%, #d6ba85 68%, #4a3520 72%, transparent 76%), #efe0b9",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "海岛",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岛的大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 72
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "海岸曲折",
+              "hint": "海岸线弯弯绕绕的程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 44
+            }
+          ]
+        },
+        {
+          "name": "海上",
+          "params": [
+            {
+              "key": "ships",
+              "label": "帆船",
+              "hint": "海上帆船数量",
+              "min": 0,
+              "max": 5,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "whale",
+              "label": "鲸",
+              "hint": "海里的鲸",
+              "min": 0,
+              "max": 2,
+              "step": 1,
+              "default": 1
+            },
+            {
+              "key": "lighthouses",
+              "label": "灯塔",
+              "hint": "岬角上的灯塔",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "墨线水环",
+              "hint": "光标划过海面时画出的墨线水环",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "海鸥躲闪",
+              "hint": "光标快速划过时海鸥拐开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "floatisles",
+      "adaptive": true,
+      "name": "浮空岛",
+      "desc": "云雾里的浮空岩岛，每簇图标下面一座长满青苔的岛，近的岛之间挂着藤蔓，瀑布落进云海；夜里植物发光",
+      "page": "floatisles.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/floatisles.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 18% 30% at 22% 40%, #5f8f45 60%, transparent 64%), radial-gradient(ellipse 14% 22% at 64% 46%, #6f9a4c 60%, transparent 64%), linear-gradient(180deg, #cfe7e6, #9fc8c9)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "浮空岛",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岛的大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 58
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "depth",
+              "label": "岛的厚度",
+              "hint": "岛下面倒挂的岩石有多长",
+              "min": 0.4,
+              "max": 1.8,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "vines",
+              "label": "藤蔓",
+              "hint": "离得近的两座岛之间挂藤蔓",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天空",
+          "params": [
+            {
+              "key": "falls",
+              "label": "瀑布",
+              "hint": "从岛边落下的瀑布多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "fliers",
+              "label": "飞鸟",
+              "hint": "鸟群和滑翔兽",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "云雾分开",
+              "hint": "光标掠过时云雾和飘浮的种子被推开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "飞行生物会躲开",
+              "hint": "鸟和滑翔兽被光标赶开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aquarium",
+      "adaptive": true,
+      "name": "水族箱",
+      "desc": "明亮的水族箱，图标在长满珊瑚的礁石上；白天小丑鱼、蓝倒吊、神仙鱼和成群的霓虹灯鱼，关灯后发光的水母和灯笼鱼",
+      "page": "aquarium.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/aquarium.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 20% 40% at 20% 60%, #77787c 70%, transparent 74%), radial-gradient(circle at 60% 40%, #ff7a2a 0 3%, transparent 3.5%), linear-gradient(180deg, #8edcea, #1f7598)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "水族箱",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "礁石大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 60
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "kelp",
+              "label": "海带",
+              "hint": "沙底长出来的海带",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "bubbles",
+              "label": "气泡",
+              "hint": "往上冒的气泡",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "鱼",
+          "params": [
+            {
+              "key": "fish",
+              "label": "鱼的数量",
+              "hint": "白天和夜里的鱼都按这个比例",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "气泡轨迹",
+              "hint": "光标快速划过时身后冒出一串气泡",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "海带摇摆",
+              "hint": "光标划过时海带被水流带着摆动",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "鱼的反应",
+              "hint": "光标静止时鱼好奇靠近，快速划过时鱼躲开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deepsea",
+      "adaptive": true,
+      "name": "深海",
+      "desc": "白天是阳光带：鱼群、海龟、蝠鲼，鲨鱼追着鱼群；夜里沉到午夜带：发光的鱼群、水母、大王乌贼，鮟鱇提着灯打猎",
+      "page": "deepsea.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/deepsea.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 18% 40% at 20% 55%, #2c2f36 70%, transparent 74%), radial-gradient(circle at 70% 60%, #ff6a7a 0 3%, transparent 3.5%), linear-gradient(180deg, #2c78c4, #061a3c)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "海山",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "海山大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 62
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "海里",
+          "params": [
+            {
+              "key": "life",
+              "label": "动物数量",
+              "hint": "鱼群和其他动物的多少",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "snow",
+              "label": "海雪",
+              "hint": "往下飘的海雪",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "荧光轨迹",
+              "hint": "夜里光标划过海水时留下的生物荧光碎光",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "生物反应",
+              "hint": "光标快速划过时鱼群惊散",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cosmos",
+      "adaptive": true,
+      "name": "星海",
+      "desc": "深空里，图标停在带陨石坑的小行星上；带光环的行星、彗星、小火箭和人造卫星；白天星云绚丽，夜里只剩满天星",
+      "page": "cosmos.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/cosmos.webp?v=5) center / cover no-repeat, radial-gradient(circle at 70% 55%, #e0a060 0 9%, transparent 9.5%), radial-gradient(ellipse 22% 30% at 25% 45%, #8a8078 70%, transparent 74%), radial-gradient(ellipse 50% 40% at 50% 40%, #6b2a77 0%, transparent 70%), #0b0f24",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "太空",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "小行星大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 58
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "nebula",
+              "label": "星云",
+              "hint": "彩色星云的浓淡",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            },
+            {
+              "key": "planet",
+              "label": "行星",
+              "hint": "带光环的行星",
+              "options": [
+                "隐藏",
+                "显示"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "飞行物",
+          "params": [
+            {
+              "key": "traffic",
+              "label": "飞行物",
+              "hint": "彗星、火箭和卫星的多少",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "引力透镜",
+              "hint": "光标附近的星空被轻轻折射",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "彗星与飞船转向",
+              "hint": "彗星和卫星缓缓弯向光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alienworld",
+      "adaptive": true,
+      "name": "外星球",
+      "desc": "紫色的外星地表，图标在淡紫色平台上，发光的蘑菇、水晶和池子，六条腿的小生物溜达，飞碟飘过；夜里全都发光",
+      "page": "alienworld.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/alienworld.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 30% 50%, #d8cdea 70%, transparent 74%), radial-gradient(circle at 70% 40%, #45d0c8 0 4%, transparent 4.5%), radial-gradient(circle at 76% 70%, #f070c0 0 3%, transparent 3.5%), #4a2a5e",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "地表",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "平台大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 66
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "flora",
+              "label": "外星植物",
+              "hint": "发光蘑菇和水晶的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "居民",
+          "params": [
+            {
+              "key": "critters",
+              "label": "小生物",
+              "hint": "六条腿小生物的多少",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "ufo",
+              "label": "飞碟",
+              "hint": "飘过的飞碟",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水面涟漪",
+              "hint": "光标划过浅海时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "孢子被吸引",
+              "hint": "漂浮的孢子朝光标聚拢",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "飞蛾被吸引",
+              "hint": "夜里的飞蛾飞向光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "portalhop",
+      "adaptive": true,
+      "name": "传送门",
+      "desc": "怪诞的异次元天空，图标在漂浮小岛上；绿色漩涡传送门之间，一辆破飞碟车钻进钻出，独眼果冻怪蹦来蹦去",
+      "page": "portalhop.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/portalhop.webp?v=5) center / cover no-repeat, radial-gradient(circle at 70% 40%, #b8ff70 0 6%, #3fbf4a 7% 11%, transparent 12%), radial-gradient(ellipse 18% 30% at 25% 50%, #6fbf45 70%, transparent 74%), linear-gradient(180deg, #a2e8b8, #f1e08a)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "异次元",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "小岛大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 60
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "weird",
+              "label": "怪异程度",
+              "hint": "天空里怪云和远处星球的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "居民",
+          "params": [
+            {
+              "key": "portals",
+              "label": "传送门",
+              "hint": "空中传送门的数量",
+              "min": 0,
+              "max": 4,
+              "step": 1,
+              "default": 3
+            },
+            {
+              "key": "blobs",
+              "label": "果冻怪",
+              "hint": "从门里蹦出来的果冻怪",
+              "min": 0,
+              "max": 10,
+              "step": 1,
+              "default": 5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "孢子旋涡与门闪光",
+              "hint": "孢子朝光标打旋，附近的传送门闪一下",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "synthwave",
+      "adaptive": true,
+      "name": "合成波",
+      "desc": "霓虹网格被图标像重力井一样压弯，光迹摩托在网格上转弯，光脉冲一圈圈扩散；白天蒸汽波粉蓝，夜里深紫霓虹",
+      "page": "synthwave.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/synthwave.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 20% 30% at 30% 50%, #1c0f33 70%, #ff5ad0 72%, transparent 76%), repeating-linear-gradient(90deg, #ff5ad0 0 1px, transparent 1px 22px), repeating-linear-gradient(0deg, #ff5ad0 0 1px, transparent 1px 22px), #1c0f33",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "网格",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "平台大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 56
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "bend",
+              "label": "网格弯曲",
+              "hint": "图标把网格压弯的程度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "pulse",
+              "label": "光脉冲",
+              "hint": "从图标扩散出去的光脉冲",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "光迹",
+          "params": [
+            {
+              "key": "riders",
+              "label": "光迹摩托",
+              "hint": "网格上跑的光迹",
+              "min": 0,
+              "max": 8,
+              "step": 1,
+              "default": 4
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "引力井",
+              "hint": "光标处网格线向它收拢",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "摩托绕行",
+              "hint": "光迹摩托绕开光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lavafield",
+      "adaptive": true,
+      "name": "熔岩原野",
+      "desc": "冷却的黑色玄武岩岛上停着图标，四周是缓缓流动的岩浆河，硬壳板块裂开露出发光的缝，岩缝冒着蒸汽，火星与火山灰在空中飘",
+      "page": "lavafield.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/lavafield.webp?v=5) center / cover no-repeat, linear-gradient(135deg,#2a1a16 0%,#5a2a14 40%,#e8561a 62%,#2a1a16 80%,#120a08 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "布局",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岛屿范围",
+              "hint": "图标周围岩岛的大小",
+              "min": 30,
+              "max": 140,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "岸线起伏",
+              "hint": "岩岛边缘的弯曲程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 30
+            }
+          ]
+        },
+        {
+          "name": "岩浆",
+          "params": [
+            {
+              "key": "flow",
+              "label": "流速",
+              "hint": "岩浆流动和板块漂移的快慢",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "crust",
+              "label": "硬壳",
+              "hint": "深色硬壳板块的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "lakes",
+              "label": "岩浆湖",
+              "hint": "岩浆湖面积的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "heat",
+              "label": "热度",
+              "hint": "岩浆亮度和对岩石的照亮",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "空气",
+          "params": [
+            {
+              "key": "steam",
+              "label": "蒸汽",
+              "hint": "岩缝蒸汽口的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "embers",
+              "label": "火星",
+              "hint": "火星与火山灰的密度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "haze",
+              "label": "烟雾",
+              "hint": "弥漫的火山烟雾",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "shimmer",
+              "label": "热气抖动",
+              "hint": "岩浆上方的热空气让画面轻轻晃动；0 为关闭",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.4
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "岩浆搅动",
+              "hint": "光标处熔岩缝发亮、火星被吹散",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rainwindow",
+      "adaptive": true,
+      "name": "雨窗",
+      "desc": "隔着起雾的雨窗看虚化的城市灯光，水滴是一颗颗倒映城市的小透镜；图标处是擦出的清玻璃，水滴绕开并停在边缘",
+      "page": "rainwindow.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/rainwindow.webp?v=5) center / cover no-repeat, linear-gradient(160deg,#2a3340 0%,#5b6678 45%,#d98a5a 78%,#c04f8f 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "玻璃与城市",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "擦出范围",
+              "hint": "图标周围擦干净的玻璃有多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 60
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "blur",
+              "label": "背景虚化",
+              "hint": "城市被虚化的程度",
+              "min": 4,
+              "max": 40,
+              "step": 1,
+              "unit": "px",
+              "default": 16
+            },
+            {
+              "key": "bokeh",
+              "label": "光斑大小",
+              "hint": "灯光光斑的大小",
+              "min": 0.5,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "city",
+              "label": "灯火密度",
+              "hint": "楼窗与街灯的多少",
+              "min": 0.2,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            },
+            {
+              "key": "fog",
+              "label": "雾气",
+              "hint": "玻璃上的水汽浓度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.55
+            }
+          ]
+        },
+        {
+          "name": "雨",
+          "params": [
+            {
+              "key": "rain",
+              "label": "雨量",
+              "hint": "水滴的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "refr",
+              "label": "折射",
+              "hint": "水滴里倒映的范围",
+              "min": 1.5,
+              "max": 6,
+              "step": 0.1,
+              "format": "times",
+              "default": 3.5
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "手指擦窗",
+              "hint": "光标像手指一样擦出清玻璃，约 8 秒后重新起雾",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "frostlake",
+      "adaptive": true,
+      "name": "冰湖",
+      "desc": "俯看结冰的冬湖：图标落在积雪的小岛上，黑冰里有裂纹和气泡，溜冰的人划出渐渐淡去的刻痕；夜里极光映在冰上，木屋亮起灯",
+      "page": "frostlake.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/frostlake.webp?v=5) center / cover no-repeat, linear-gradient(135deg,#eaf2fb 0%,#b9cde6 30%,#1c3a4a 55%,#0a1b26 80%,#2b4a5f 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "雪岛",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岛的大小",
+              "hint": "图标周围积雪的范围",
+              "min": 30,
+              "max": 120,
+              "step": 1,
+              "unit": "px",
+              "default": 58
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "岛岸曲折",
+              "hint": "岸线的弯曲程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 40
+            },
+            {
+              "key": "trees",
+              "label": "松树",
+              "hint": "岸边松树的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "冰面",
+          "params": [
+            {
+              "key": "cracks",
+              "label": "裂纹",
+              "hint": "冰面裂纹和气泡的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "snowfall",
+              "label": "飘雪",
+              "hint": "雪花的密度（0 为不下雪）",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "aurora",
+              "label": "极光",
+              "hint": "夜里冰面上极光倒影的强度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            }
+          ]
+        },
+        {
+          "name": "生灵",
+          "params": [
+            {
+              "key": "skaters",
+              "label": "溜冰的人",
+              "hint": "冰上的溜冰者数量",
+              "min": 0,
+              "max": 2,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "critters",
+              "label": "雪兔和狐狸",
+              "hint": "白天雪兔、夜里北极狐的数量",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "birds",
+              "label": "飞鸟",
+              "hint": "白天乌鸦、夜里雪鸮",
+              "min": 0,
+              "max": 4,
+              "step": 1,
+              "default": 2
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "冰面霜雾",
+              "hint": "光标划过冰面时留下一团渐渐散去的霜雾",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "吹散飘雪",
+              "hint": "快速移动的光标把飘落的雪花吹开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "溜冰人反应",
+              "hint": "溜冰的人避开快速的光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "autumnpond",
+      "adaptive": true,
+      "name": "秋池",
+      "desc": "图标停在长满青苔的石岸上，深色的池面漂着红叶，随水流靠岸堆起；偶尔飘下一片新叶，水黾滑过，夜里月光照着叶子",
+      "page": "autumnpond.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/autumnpond.webp?v=5) center / cover no-repeat, radial-gradient(circle at 28% 62%, #d4561c 0 7%, transparent 8%), radial-gradient(circle at 62% 38%, #e8a826 0 6%, transparent 7%), radial-gradient(circle at 78% 70%, #a8281a 0 6%, transparent 7%), radial-gradient(circle at 15% 25%, #55672e 0 16%, transparent 17%), linear-gradient(160deg, #263b38, #121f20)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "水面",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "岸的大小",
+              "hint": "图标周围的石岸有多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "flow",
+              "label": "水流",
+              "hint": "水流快慢，落叶漂移的速度",
+              "min": 0,
+              "max": 3,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "rain",
+              "label": "雨点",
+              "hint": "水面上雨滴涟漪的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.25
+            }
+          ]
+        },
+        {
+          "name": "落叶",
+          "params": [
+            {
+              "key": "leaves",
+              "label": "落叶数量",
+              "hint": "水面上漂着多少叶子",
+              "min": 0.1,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            },
+            {
+              "key": "fall",
+              "label": "飘落",
+              "hint": "每分钟飘下的新叶数，0 为不再飘落",
+              "min": 0,
+              "max": 12,
+              "step": 1,
+              "default": 4
+            }
+          ]
+        },
+        {
+          "name": "动物",
+          "params": [
+            {
+              "key": "striders",
+              "label": "水黾",
+              "hint": "白天在水面滑行的水黾数量",
+              "min": 0,
+              "max": 5,
+              "step": 1,
+              "default": 4
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水波",
+              "hint": "光标划过水面时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "推动落叶",
+              "hint": "涟漪推开水面的叶子，快速的光标把飘落的叶子吹走",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "水黾反应",
+              "hint": "水黾被快速的光标吓得窜开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "circuitboard",
+      "adaptive": true,
+      "name": "电路板",
+      "desc": "微距下的一整块电路板，图标是一颗颗带针脚的黑色芯片，铜走线以 90° 和 45° 在它们之间穿行，数据脉冲沿线奔跑，指示灯闪烁；夜里走线像霓虹数据流",
+      "page": "circuitboard.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/circuitboard.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 18% 36% at 24% 46%, #0b0c0e 60%, transparent 64%), repeating-linear-gradient(0deg, transparent 0 14px, rgba(190,230,170,.22) 14px 17px), linear-gradient(135deg, #0c4a26, #1f8a47 55%, #0a3a1d)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "走线",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "汇聚范围",
+              "hint": "图标周围走线变密的范围",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 64
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "density",
+              "label": "走线密度",
+              "hint": "板上铜走线的多少",
+              "min": 0.3,
+              "max": 1.6,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "pulse",
+              "label": "数据脉冲",
+              "hint": "沿走线跑的光点多少，0 为关闭",
+              "min": 0,
+              "max": 2.5,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "电路板",
+          "params": [
+            {
+              "key": "board",
+              "label": "板色",
+              "hint": "阻焊油墨的颜色",
+              "options": [
+                "绿色",
+                "蓝色",
+                "黑色"
+              ],
+              "default": 0
+            },
+            {
+              "key": "gloss",
+              "label": "阻焊光泽",
+              "hint": "油亮反光的强弱",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            },
+            {
+              "key": "parts",
+              "label": "贴片元件",
+              "hint": "散落的电阻电容多少，0 为没有",
+              "min": 0,
+              "max": 2.5,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "shimmer",
+              "label": "热气抖动",
+              "hint": "芯片发热，周围的空气轻轻晃动；0 为关闭",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.35
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zengarden",
+      "adaptive": true,
+      "name": "枯山水",
+      "desc": "图标是长满青苔的岩岛，四周的白沙沿图标的轮廓耙出同心涟漪，远处过渡成平行直线；竹篱外的枫树偶尔落下红叶，夜里石灯笼亮起、萤火飘动",
+      "page": "zengarden.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/zengarden.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 36% 55%, #4f7a3a 0 78%, transparent 82%), radial-gradient(circle at 74% 28%, #b6382c 0 7%, transparent 8%), repeating-radial-gradient(circle at 36% 55%, #e4dccb 0 5px, #cbc2ad 5px 9px)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "庭园",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "涟漪范围",
+              "hint": "同心耙纹跟着图标延伸多远，再过渡成直线",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "isle",
+              "label": "苔岛大小",
+              "hint": "图标四周青苔岛的宽度",
+              "min": 36,
+              "max": 100,
+              "step": 1,
+              "unit": "px",
+              "default": 58
+            },
+            {
+              "key": "rake",
+              "label": "耙纹间距",
+              "hint": "沙面耙痕的疏密",
+              "min": 6,
+              "max": 18,
+              "step": 1,
+              "unit": "px",
+              "default": 9
+            },
+            {
+              "key": "stones",
+              "label": "石头",
+              "hint": "岩石和汀步石的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.55
+            }
+          ]
+        },
+        {
+          "name": "光影",
+          "params": [
+            {
+              "key": "shade",
+              "label": "树影",
+              "hint": "斑驳树影的明暗强度；0 表示没有",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "景物",
+          "params": [
+            {
+              "key": "leaves",
+              "label": "落叶",
+              "hint": "枫叶大约每分钟飘落几片；0 表示不落",
+              "min": 0,
+              "max": 30,
+              "step": 1,
+              "default": 8
+            },
+            {
+              "key": "bird",
+              "label": "小鸟",
+              "hint": "白天偶尔落在沙地上的麻雀",
+              "options": [
+                "无",
+                "有"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "沙面耙痕",
+              "hint": "光标在白沙上耙出一道约 6 秒后抚平的浅沟",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "叶子被推动",
+              "hint": "落叶被光标推开，树冠轻晃",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "小鸟和蜻蜓躲开",
+              "hint": "小鸟跳开、蜻蜓飞走",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dunes",
+      "adaptive": true,
+      "name": "沙丘",
+      "desc": "图标是沙海里的绿洲，棕榈、水塘和帐篷围着它；沙丘脊线锐利，风把沙从脊线上吹起，骆驼队在绿洲间留下渐渐淡去的脚印；夜里有营火和沙狐",
+      "page": "dunes.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/dunes.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 28% 40% at 28% 52%, #4f8a3c 60%, transparent 66%), radial-gradient(ellipse 12% 16% at 30% 50%, #2aa6a0 60%, transparent 70%), linear-gradient(125deg, #f0d29a, #d29a5e 55%, #b27a48)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "绿洲",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "绿洲大小",
+              "hint": "图标周围绿洲占多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "palms",
+              "label": "棕榈树",
+              "hint": "绿洲边上棕榈的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "沙丘",
+          "params": [
+            {
+              "key": "dune",
+              "label": "沙丘大小",
+              "hint": "沙丘的间距，越大越舒展",
+              "min": 0.6,
+              "max": 1.6,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "wind",
+              "label": "风力",
+              "hint": "吹沙、风纹、脚印消失和尘卷风的频率",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.5
+            },
+            {
+              "key": "shimmer",
+              "label": "热气抖动",
+              "hint": "烈日下的沙面热浪晃动；0 为关闭",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.3
+            }
+          ]
+        },
+        {
+          "name": "生灵",
+          "params": [
+            {
+              "key": "caravan",
+              "label": "骆驼队",
+              "hint": "骆驼的数量，0 为没有",
+              "min": 0,
+              "max": 8,
+              "step": 1,
+              "default": 4
+            },
+            {
+              "key": "lizards",
+              "label": "蜥蜴",
+              "hint": "白天的蜥蜴；夜里沙狐跟着增减",
+              "min": 0,
+              "max": 6,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "水塘涟漪",
+              "hint": "光标划过绿洲水塘时的波纹和沙尘环",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curPush",
+              "label": "扬沙",
+              "hint": "快速移动的光标把沙面吹起一道沙尘",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "动物会反应",
+              "hint": "蜥蜴和沙狐被光标惊得窜开",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "metropolis",
+      "adaptive": true,
+      "name": "都会",
+      "desc": "无人机俯视的现代都市：街区、河流与车流，图标坐落在公园广场里；白天高楼投下长长的影子，夜里路灯成网、车灯成河、塔楼闪着红灯",
+      "page": "metropolis.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/metropolis.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 28% 50%, #6fa35a 90%, transparent 94%), linear-gradient(100deg, transparent 42%, #3b7f96 42% 52%, transparent 52%), repeating-linear-gradient(90deg, #4a4d55 0 8px, #b9b5aa 8px 40px), linear-gradient(135deg, #27324a, #4a6a8a 55%, #e8b86a)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "公园",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "公园大小",
+              "hint": "图标周围空出多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 70
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "green",
+              "label": "绿化",
+              "hint": "公园里树的多少，也影响街边树和屋顶花园",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "城市",
+          "params": [
+            {
+              "key": "tower",
+              "label": "楼高",
+              "hint": "高楼有多高，影子也跟着变长",
+              "min": 0.3,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "river",
+              "label": "河宽",
+              "hint": "穿城而过的河；0 为隐藏",
+              "min": 0,
+              "max": 60,
+              "step": 1,
+              "unit": "px",
+              "default": 34
+            }
+          ]
+        },
+        {
+          "name": "交通",
+          "params": [
+            {
+              "key": "traffic",
+              "label": "车流",
+              "hint": "路上的车和公交多少",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curRipple",
+              "label": "河面水波",
+              "hint": "光标划过河面时荡开的波纹",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 0
+            },
+            {
+              "key": "curLife",
+              "label": "行人避让",
+              "hint": "公园里的行人躲开光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            },
+            {
+              "key": "glow",
+              "label": "灯光亮度",
+              "hint": "夜里路灯、车灯和楼顶灯的亮度",
+              "min": 0.3,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "seasons",
+      "adaptive": true,
+      "name": "四季森林",
+      "desc": "无人机俯视的密林：图标在林间空地里，其余地方长满树；可选松林、春、夏、秋、樱花、冬雪，以及晴、多云、雨、雪、雾、大风天气",
+      "page": "seasons.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/seasons.webp?v=5) center / cover no-repeat, linear-gradient(160deg, #cfe3d3 0%, #4f8f4a 35%, #c9562a 62%, #f0b6c8 82%, #1f3a22 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "季节与天气",
+          "params": [
+            {
+              "key": "season",
+              "label": "季节",
+              "hint": "自动：温带按日历；热带城市（如印度）按当地气候：2-3 月花季、4-5 月夏、6-9 月季风新绿、10-11 月秋色、12-1 月松林。巡游：每 4 小时换一个季节",
+              "options": [
+                "松林",
+                "春",
+                "夏",
+                "秋",
+                "樱花",
+                "冬雪",
+                "自动",
+                "巡游"
+              ],
+              "default": 6
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "weather",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新（Open-Meteo，只发送城市坐标）",
+              "options": [
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "实时"
+              ],
+              "default": 6
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "林间空地",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "空地大小",
+              "hint": "图标周围留出的空地范围",
+              "min": 40,
+              "max": 140,
+              "step": 1,
+              "unit": "px",
+              "default": 76
+            },
+            {
+              "key": "warp",
+              "label": "边缘起伏",
+              "hint": "空地边缘的不规则程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 40
+            }
+          ]
+        },
+        {
+          "name": "森林",
+          "params": [
+            {
+              "key": "density",
+              "label": "树木密度",
+              "hint": "数值越低，树间露出的地面越多",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.85
+            },
+            {
+              "key": "wildlife",
+              "label": "野生动物",
+              "hint": "鸟和鹿的数量",
+              "min": 0,
+              "max": 8,
+              "step": 1,
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "光标",
+          "params": [
+            {
+              "key": "cursor",
+              "label": "光标互动",
+              "hint": "总开关：关掉后下面几项都不起作用；光标越快，反应越大",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curAmt",
+              "label": "反应强度",
+              "hint": "光标引起的反应有多大、多快；越高反应越明显、越灵敏",
+              "min": 0.2,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "curPush",
+              "label": "落叶、雪和雨被吹动",
+              "hint": "飘落物与雨丝被光标的气流推开，树冠轻晃",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            },
+            {
+              "key": "curLife",
+              "label": "动物会反应",
+              "hint": "鸟飞散、鹿走开、萤火虫聚向静止的光标",
+              "options": [
+                "关闭",
+                "开启"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kites",
+      "adaptive": true,
+      "name": "风筝节",
+      "desc": "节日里俯瞰老城屋顶：石灰平台上的风筝对决、盘旋的鸽群，夜里灯串、油灯与孔明灯",
+      "page": "kites.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/kites.webp?v=5) center / cover no-repeat, linear-gradient(135deg,#e9b872 0%,#e08a7a 35%,#8fc3d8 65%,#2b3a63 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "屋顶",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "平台大小",
+              "hint": "图标周围宽敞平台的范围",
+              "min": 50,
+              "max": 140,
+              "step": 2,
+              "unit": "px",
+              "default": 84
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "边缘起伏",
+              "hint": "平台边缘的不规则程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 38
+            },
+            {
+              "key": "laundry",
+              "label": "晾晒",
+              "hint": "晾衣绳与纱丽的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "生活",
+          "params": [
+            {
+              "key": "kites",
+              "label": "风筝",
+              "hint": "同时放飞的风筝数量，夜里和雨天会减少",
+              "min": 0,
+              "max": 12,
+              "step": 1,
+              "default": 7
+            },
+            {
+              "key": "pigeons",
+              "label": "鸽群",
+              "hint": "盘旋的鸽群数量",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 2
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            },
+            {
+              "key": "lights",
+              "label": "灯光",
+              "hint": "灯串、油灯与孔明灯的亮度和数量",
+              "min": 0,
+              "max": 1.5,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fjord",
+      "adaptive": true,
+      "name": "冰川峡湾",
+      "desc": "无人机俯看深蓝的北极峡湾，图标是浮冰，水下透出淡青的冰裙，碎冰漂移，虎鲸浮出换气，海豹趴在冰缘，考察船缓缓驶过；极夜里水面映出极光和星空",
+      "page": "fjord.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/fjord.webp?v=5) center / cover no-repeat, radial-gradient(ellipse 24% 32% at 38% 50%, #f4fbff 46%, #5ec8d6 58%, #1b6f8c 68%, transparent 76%), radial-gradient(ellipse 14% 18% at 74% 30%, #e3f4fa 48%, #4db4c8 62%, transparent 74%), linear-gradient(160deg, #0f3447, #061c2b)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "浮冰",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "浮冰大小",
+              "hint": "图标周围的浮冰有多大",
+              "min": 40,
+              "max": 200,
+              "step": 1,
+              "unit": "px",
+              "default": 72
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "冰缘扭曲",
+              "hint": "冰缘的弯曲程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 36
+            },
+            {
+              "key": "brash",
+              "label": "碎冰",
+              "hint": "水面上漂着的碎冰和小冰块的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.55
+            }
+          ]
+        },
+        {
+          "name": "生灵",
+          "params": [
+            {
+              "key": "orcas",
+              "label": "虎鲸",
+              "hint": "浮出水面的虎鲸数量",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "seals",
+              "label": "海豹",
+              "hint": "浮冰上海豹的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            },
+            {
+              "key": "aurora",
+              "label": "极光",
+              "hint": "极夜里水面上的极光倒影强度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "savanna",
+      "adaptive": true,
+      "name": "稀树草原",
+      "desc": "无人机俯瞰的非洲草原：图标躺在金合欢的凉荫里，斑马角马迁徙，大象来水坑饮水，长颈鹿啃树，秃鹫盘旋",
+      "page": "savanna.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/savanna.webp?v=5) center / cover no-repeat, linear-gradient(135deg,#c9a85a 0%,#a8893f 45%,#5f6b2c 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "荫凉",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "树荫范围",
+              "hint": "凉荫与裸土的大小",
+              "min": 40,
+              "max": 140,
+              "step": 1,
+              "unit": "px",
+              "default": 86
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "荫边起伏",
+              "hint": "荫边的不规则程度",
+              "min": 0,
+              "max": 80,
+              "step": 1,
+              "default": 38
+            }
+          ]
+        },
+        {
+          "name": "草原",
+          "params": [
+            {
+              "key": "trees",
+              "label": "金合欢",
+              "hint": "图标周围金合欢的多少",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.7
+            },
+            {
+              "key": "water",
+              "label": "水坑",
+              "hint": "水坑大小，0 为没有水",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.6
+            }
+          ]
+        },
+        {
+          "name": "动物",
+          "params": [
+            {
+              "key": "herds",
+              "label": "迁徙兽群",
+              "hint": "斑马与角马的群数",
+              "min": 0,
+              "max": 3,
+              "step": 1,
+              "default": 2
+            },
+            {
+              "key": "elephants",
+              "label": "象群",
+              "hint": "每个象群 3 头（含小象）",
+              "min": 0,
+              "max": 2,
+              "step": 1,
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "天气与时间",
+          "params": [
+            {
+              "key": "wx",
+              "label": "天气",
+              "hint": "实时：每 20 分钟按所选城市的真实天气更新；关闭：不加天气效果",
+              "options": [
+                "实时",
+                "晴",
+                "多云",
+                "雨",
+                "雪",
+                "雾",
+                "大风",
+                "关闭"
+              ],
+              "default": 0
+            },
+            {
+              "key": "cityName",
+              "label": "城市",
+              "hint": "实时天气、日出日落和自动季节按这个城市；只把城市坐标发给 Open-Meteo",
+              "type": "city",
+              "default": "Bengaluru, India"
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "orbital",
+      "adaptive": true,
+      "name": "轨道空间站",
+      "desc": "从正上方俯视的原创轨道空间站：图标是白色隔热毯增压舱，桁架连着散热板与会跟踪太阳的太阳翼，货运飞船对接、宇航员出舱、机械臂作业，脚下是缓缓移动的地球，夜里有城市灯火与雷暴闪光",
+      "page": "orbital.html",
+      "status": "ready",
+      "product": "free",
+      "local": true,
+      "thumb": "url(thumbs/orbital.webp?v=5) center / cover no-repeat, linear-gradient(135deg,#dfe6f2 0%,#9fb4d4 18%,#1b4f8f 45%,#0a2a58 70%,#03101f 100%)",
+      "thumbSource": "custom",
+      "groups": [
+        {
+          "name": "舱体",
+          "params": [
+            {
+              "key": "sigma",
+              "label": "模块大小",
+              "hint": "舱体和对接环的大小；越大相邻图标越容易并成一整条",
+              "min": 24,
+              "max": 64,
+              "step": 2,
+              "unit": "px",
+              "default": 38
+            },
+            {
+              "key": "widgetLand",
+              "label": "小组件周围",
+              "hint": "桌面小组件周围的陆地 / 云 / 地形铺开多远（和图标分开调）",
+              "min": 0,
+              "max": 2,
+              "step": 0.05,
+              "format": "times",
+              "default": 1
+            },
+            {
+              "key": "warp",
+              "label": "边缘扰动",
+              "hint": "保持很低以得到利落的外形",
+              "min": 0,
+              "max": 10,
+              "step": 1,
+              "default": 6
+            }
+          ]
+        },
+        {
+          "name": "外部结构",
+          "params": [
+            {
+              "key": "arrays",
+              "label": "太阳翼",
+              "hint": "太阳翼的大小，调到最低几乎收起",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.8
+            }
+          ]
+        },
+        {
+          "name": "活动",
+          "params": [
+            {
+              "key": "traffic",
+              "label": "活动频率",
+              "hint": "货运飞船对接和宇航员出舱的频繁程度，0 为全部停止",
+              "min": 0,
+              "max": 2,
+              "step": 0.1,
+              "format": "times",
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "地球",
+          "params": [
+            {
+              "key": "earth",
+              "label": "云量",
+              "hint": "地球上云层的覆盖程度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.55
+            }
+          ]
+        },
+        {
+          "name": "夜晚",
+          "params": [
+            {
+              "key": "night",
+              "label": "夜晚模式",
+              "hint": "自动：跟着日出日落，傍晚约一小时里慢慢变暗，清晨慢慢变亮（开了天气的主题按所选城市）",
+              "options": [
+                "关闭",
+                "开启",
+                "自动"
+              ],
+              "default": 2
+            },
+            {
+              "key": "lights",
+              "label": "泛光灯",
+              "hint": "夜里舱体泛光灯的亮度",
+              "min": 0,
+              "max": 1,
+              "step": 0.01,
+              "format": "percent",
+              "default": 0.8
             }
           ]
         }

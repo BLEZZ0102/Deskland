@@ -124,7 +124,7 @@
   // 挑要拖的图标和放下的位置：从图标扎堆的地方拖出来，放到离别的图标最远的格子上（不贴画面边、拖的距离适中）
   function planMoves(list, n, only) {
     const H2 = H - TASKBAR, cells = [];
-    for (let c = 0; GRID_X0 + (c + 1) * CELL_W <= W; c++)
+    for (let c = 0; GRID_X0 + (c + 1) * CELL_W <= W - SAFE.r; c++)
       for (let r = 0; GRID_Y0 + (r + 1) * CELL_H <= H2; r++) cells.push([GRID_X0 + c * CELL_W, GRID_Y0 + r * CELL_H]);
     const pos = new Map(list.map(ic => [ic, [ic.x, ic.y]]));
     const ctr = ic => { const p = pos.get(ic); return [p[0] + ic.w / 2, p[1] + ic.h / 2]; };
@@ -138,7 +138,7 @@
         for (const o of list) if (o !== ic) { const [ox, oy] = ctr(o); if (Math.hypot(ox - cx, oy - cy) < 170) nb++; }
         for (const [x, y] of cells) {
           const dx = x + ic.w / 2, dy = y + ic.h / 2, d = Math.hypot(dx - cx, dy - cy);
-          if (d < 260 || d > 900 || Math.min(dx, dy, W - dx, H2 - dy) < 90) continue;
+          if (d < 260 || d > 900 || Math.min(dx - SAFE.l, dy - SAFE.t, W - SAFE.r - dx, H2 - dy) < 90) continue;
           let md = 1e9;
           for (const o of list) if (o !== ic) { const [ox, oy] = ctr(o); md = Math.min(md, Math.hypot(ox - dx, oy - dy)); }
           const score = Math.min(md, 420) + Math.min(nb, 6) * 25 + rnd(x, y, 3 + (window.__recSeed || 0)) * 30;
@@ -277,13 +277,13 @@
     const demo = !WALL && !!window.__recDemoStyle;
     const saved = demo ? icons.map(ic => [ic, ic.x, ic.y]) : [];
     // 仅离线演示允许添加临时图标；普通分享保持空桌面。
-    const temp = demo && !icons.length ? { x: W * 0.28, y: (H - TASKBAR) * 0.3, w: 76, h: 92 } : null;
+    const temp = demo && !icons.length ? { x: SAFE.l + (W - SAFE.l - SAFE.r) * 0.28, y: SAFE.t + (H - SAFE.t - TASKBAR) * 0.3, w: 76, h: 92 } : null;
     if (temp) { icons.push(temp); commit(); }
     // 网页演示的编排（__recDemoStyle）：先单独拖"离屏幕中心最近的图标"（演示布局中间那个主角），
     // 再框选拖走左边一整片（演示布局两排共 5 个）——正好是"移动 1 个 / 移动多个"两种方式
     let moves = [];
     if (demo && !temp) {
-      const cx = W / 2, cy = (H - TASKBAR) / 2;
+      const [cx, cy] = usableMid();
       const hero = icons.reduce((a, b) => Math.hypot(a.x + a.w / 2 - cx, a.y + a.h / 2 - cy) <= Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy) ? a : b);
       moves = planMoves(icons, 1, hero);
     } else if (demo) moves = planMoves(icons, temp ? 1 : 2);

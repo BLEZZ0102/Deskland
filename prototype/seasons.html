@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Four Seasons Forest</title>
+<!-- 四季森林（自制）：无人机俯视的密林，图标在林间空地上，其余地方长满树；季节（松林/春/夏/秋/樱花/冬）和天气（晴/多云/雨/雪/雾/风）可选。
+     树冠、影子、地面在静态缓存里；摇摆、天气、飘落物、鸟和鹿在 live 里。 -->
+</head>
+<body>
+<script src="scape-life.js"></script>
+<script>
+// 鹿：只在林间空地里走（场 < -10），自己写一个简单的游走，不用 scape-life
+function spawnDeer() {
+  if (!FB) return null;
+  for (let k = 0; k < 80; k++) {
+    const x = SAFE.l + 20 + Math.random() * (W - SAFE.l - SAFE.r - 40), y = SAFE.t + 20 + Math.random() * (H - SAFE.t - SAFE.b - 40);
+    if (curS(x, y) < -18) return { x, y, a: Math.random() * 6.283, v: 0, vis: 0, ph: Math.random() * 100, rest: 0, dead: false };
+  }
+  return null;
+}
+// 光标（scape-core 提供 SCAPE_CURSOR）：速度 px/s、活跃度 0..1；关闭光标效果时返回 null
+const curJS = (ch = 'life') => { const c = window.SCAPE_CURSOR, k = c && c.k ? c.k(ch) : 0; return k > 0.05 ? { x: c.x + c.vx * 0.05, y: c.y + c.vy * 0.05, sp: Math.hypot(c.vx, c.vy), act: k, amt: c.amt ? Math.max(0.3, c.amt()) : 1 } : null; };   // 外推 0.05s 抵消延迟；amt 强度同时放大反应速度   // 按通道取光标：life 生灵 / push 推开 / ripple 水波
+const cAng = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+// 把 life 里的生灵从快速移动的光标旁赶开：转向 + 临时加速（k 越大越敏感）
+function scatterLife(life, dt, R, spd, k) {
+  const cu = curJS(); if (!cu || cu.sp < 120) return;
+  const f = Math.min(1, cu.sp / 800) * k;
+  for (const g of life.agents) {
+    const dx = g.x - cu.x, dy = g.y - cu.y, d = Math.hypot(dx, dy);
+    if (d > R || g.vis < 0.3) continue;
+    g.a += cAng(g.a, Math.atan2(dy, dx)) * Math.min(1, dt * 5 * cu.amt * f);                    // 转向：带强度的指数平滑，不瞬间掉头
+    g.v += (Math.max(g.v, spd * (1 + 0.8 * f)) - g.v) * Math.min(1, dt * 7 * cu.amt);       // 加速约 0.15s 内到位（回落由 life 引擎 ~1s 缓出）
+  }
+}
+window.SCAPE = {
+  bg: '#1f3a22',
+  // season / weather 的最后一项是「自动」：季节按日历（南半球城市反过来），天气按所选城市的实时天气（Open-Meteo，只发送城市坐标）
+  cursor: true,                  // 光标互动
+  cursorFx: { push: ['落叶、雪和雨被吹动', 'Leaves, snow and rain swirl', '飘落物与雨丝被光标的气流推开，树冠轻晃', 'Falling leaves, snow and rain are pushed aside; treetops sway'], life: ['动物会反应', 'Animals react', '鸟飞散、鹿走开、萤火虫聚向静止的光标', 'Birds scatter, deer walk away, fireflies gather to a resting cursor'] },
+  weatherData: true,             // 实时天气 / 城市 / 日出日落由 scape-core.js 提供；天气效果由本主题自己画
+  defaults: { cursor: 1, sigma: 76, warp: 40, season: 6, weather: 6, density: 0.85, wildlife: 3, night: 2 },
+  // uP: 0 当前季节 1 旧季节 2 密度 3 季节渐变进度 4-7 两层飘落物累计位移（风变时不跳）；天气权重借用 uWx / uWx2（脚本里缓动，六种天气权重和为 1）
+  uni: ['_s', '_s0', 'density', '_bl', '_o0x', '_o0y', '_o1x', '_o1y'],
+  glsl: `
+const float G = 32.0;                    // 树的网格
+const vec2 LD = vec2(-0.6, -0.8);        // 指向光源（左上）
+const vec2 SD = vec2(0.6, 0.8);          // 影子朝向（右下）
+
+// ---------- 树种 / 配色 ----------
+// 0 针叶  1 阔叶  2 枫  3 樱  4 光秃（桦）
+int pickType(float u, int S) {
+  if (S == 0) return u < 0.84 ? 0 : 1;
+  if (S == 1) return u < 0.15 ? 0 : (u < 0.62 ? 1 : (u < 0.85 ? 3 : 2));
+  if (S == 2) return u < 0.30 ? 0 : (u < 0.78 ? 1 : 2);
+  if (S == 3) return u < 0.22 ? 0 : (u < 0.62 ? 2 : (u < 0.92 ? 1 : 4));
+  if (S == 4) return u < 0.14 ? 0 : (u < 0.28 ? 1 : 3);
+  return u < 0.66 ? 0 : 4;
+}
+void pal(int S, int ty, float v, out vec3 dk, out vec3 lt) {
+  dk = vec3(0.05, 0.14, 0.07); lt = vec3(0.22, 0.40, 0.16);
+  if (ty == 0) {
+    dk = mix(vec3(0.03, 0.11, 0.08), vec3(0.05, 0.13, 0.06), v);
+    lt = mix(vec3(0.15, 0.37, 0.26), vec3(0.27, 0.43, 0.18), v);
+    if (S == 1 || S == 4) lt += vec3(0.03, 0.06, 0.0);
+    if (S == 5) { dk = vec3(0.02, 0.07, 0.07); lt = mix(vec3(0.10, 0.22, 0.20), vec3(0.14, 0.26, 0.18), v); }
+    return;
+  }
+  if (ty == 3) { dk = vec3(0.86, 0.52, 0.62); lt = mix(vec3(1.0, 0.84, 0.90), vec3(1.0, 0.95, 0.96), v); return; }
+  if (S == 3) {
+    if (ty == 2) {
+      if (v < 0.42) { dk = vec3(0.35, 0.04, 0.04); lt = vec3(0.86, 0.20, 0.10); }
+      else if (v < 0.78) { dk = vec3(0.42, 0.15, 0.03); lt = vec3(0.96, 0.50, 0.10); }
+      else { dk = vec3(0.46, 0.28, 0.04); lt = vec3(0.98, 0.78, 0.18); }
+    } else {
+      if (v < 0.45) { dk = vec3(0.46, 0.28, 0.04); lt = vec3(0.98, 0.78, 0.20); }
+      else if (v < 0.80) { dk = vec3(0.42, 0.20, 0.03); lt = vec3(0.95, 0.58, 0.12); }
+      else { dk = vec3(0.28, 0.20, 0.05); lt = vec3(0.70, 0.60, 0.15); }
+    }
+    return;
+  }
+  if (ty == 2) {
+    if (S == 1) { dk = vec3(0.30, 0.30, 0.09); lt = vec3(0.66, 0.62, 0.22); }
+    else if (S == 2) { dk = vec3(0.06, 0.22, 0.07); lt = vec3(0.28, 0.52, 0.14); }
+    else if (S == 4) { dk = vec3(0.12, 0.30, 0.10); lt = vec3(0.46, 0.70, 0.24); }
+    else { dk = vec3(0.05, 0.16, 0.07); lt = vec3(0.20, 0.40, 0.15); }
+    return;
+  }
+  if (S == 1) { dk = vec3(0.17, 0.35, 0.10); lt = vec3(0.55, 0.78, 0.28); }
+  else if (S == 2) { dk = vec3(0.05, 0.20, 0.07); lt = vec3(0.30, 0.58, 0.16); }
+  else if (S == 4) { dk = vec3(0.12, 0.30, 0.09); lt = vec3(0.46, 0.70, 0.24); }
+  else { dk = vec3(0.05, 0.14, 0.07); lt = vec3(0.22, 0.40, 0.16); }
+}
+vec3 snowLit(float l) { return mix(vec3(0.62, 0.70, 0.86), vec3(0.97, 0.98, 1.0), clamp(l, 0.0, 1.0)); }
+
+// 树冠外形：针叶是星形（枝条尖），阔叶是圆润的瓣，枫是五角的
+float crownR(int ty, float th, float r, vec2 c) {
+  float pa = hash2(c + 40.0) * 6.2832, pb = hash2(c + 41.0) * 6.2832, pc = hash2(c + 43.0) * 6.2832;
+  if (ty == 0) {
+    float k = 8.0 + floor(hash2(c + 42.0) * 4.0);
+    return r * (0.72 + 0.28 * pow(abs(cos(0.5 * k * th + pa)), 1.3)) * (0.88 + 0.07 * cos(3.0 * th + pb) + 0.05 * cos(5.0 * th + pc));
+  }
+  if (ty == 2) return r * (0.78 + 0.20 * pow(abs(cos(2.5 * th + pa)), 0.8) + 0.03 * cos(11.0 * th + pb));
+  float s = (ty == 3) ? 1.04 : 0.95;
+  return r * s * (0.90 + 0.075 * cos(5.0 * th + pa) + 0.05 * cos(9.0 * th + pb) + 0.035 * cos(14.0 * th + pc));
+}
+
+// 光秃的树：从树干向外的细枝（只在选中的像素上算）
+float twigInk(vec2 off, float R, vec2 cell) {
+  float ink = 0.0;
+  float a0 = hash2(cell + 46.0) * 6.2832;
+  for (int k = 0; k < 6; k++) {
+    float fk = float(k);
+    float a = a0 + fk * 1.0472 + (hash2(cell + fk * 1.9 + 47.0) - 0.5) * 0.6;
+    float L = R * (0.62 + 0.38 * hash2(cell + fk * 2.3 + 48.0));
+    vec2 dr = vec2(cos(a), sin(a));
+    float sg = hash2(cell + fk + 49.0) > 0.5 ? 1.0 : -1.0;
+    vec2 e1 = dr * L * 0.5;
+    vec2 e2 = e1 + rot(dr, 0.6 * sg) * L * 0.45;
+    vec2 e3 = e1 + rot(dr, -0.5 * sg) * L * 0.35;
+    float dd = min(min(segD(off, vec2(0.0), e1), segD(off, e1, dr * L)), min(segD(off, e1, e2), segD(off, e1, e3)));
+    ink = max(ink, 1.0 - ss(0.35, 1.25, dd));
+  }
+  return ink;
+}
+
+// 树冠着色：针叶 = 层环 + 辐射枝 + 针簇；阔叶 = 大叶团（自遮挡）+ 小叶簇；樱 = 再加花点
+vec3 crownShade(vec2 off, float d, float th, float R, float r, int ty, vec2 cell, int S, float snowC) {
+  float v = hash2(cell + 44.0);
+  vec3 dk, lt; pal(S, ty, v, dk, lt);
+  float rho = clamp(d / R, 0.0, 1.0);
+  vec2 dir = off / max(d, 0.001);
+  float nz = sqrt(max(1.0 - rho * rho, 0.0));
+  float dome = nz * 0.55 + dot(dir, LD) * rho * 0.7;
+  vec3 col;
+  if (ty == 0) {
+    float k = 8.0 + floor(hash2(cell + 42.0) * 4.0);
+    float pa = hash2(cell + 40.0) * 6.2832;
+    float tier0 = floor(rho * 3.0);
+    float bs = 0.5 + 0.5 * cos(k * th + pa + tier0 * 0.55 + 0.35 * cos(2.0 * th + tier0 * 2.0));
+    float tt = rho * 3.0 + (bs - 0.5) * 0.45 + 0.12 * cos(3.0 * th + pa * 2.0);
+    float tf = fract(tt);
+    float ring = ss(0.0, 0.75, tf);
+    float spoke = pow(bs, 1.4);
+    float nc = hash2(vec2(mod(floor((th * 0.15915 + 0.5) * 28.0), 28.0), floor(rho * r / 5.0)));
+    float light = 0.38 + 0.9 * clamp(dome + 0.25, 0.0, 1.2);
+    float shade = light * (0.62 + 0.5 * ring) * (0.72 + 0.4 * spoke) * (0.94 + 0.12 * nc);
+    shade += 0.18 * (1.0 - ss(0.0, 0.1, rho));
+    float t = clamp((shade - 0.15) / 1.1, 0.0, 1.0);
+    col = mix(dk * 0.7, lt * 1.05, t);
+    float sfd = dome * 0.75 + 0.22 * tf + 0.12 * bs + 0.28 * (nc - 0.5) + 0.14 * cos(2.0 * th + pa) + 0.08 * rho;
+    float sn = snowC * ss(0.52, 0.82, sfd) * 0.88;             // 雪只落在受光一侧的枝层和枝尖上
+    col = mix(col, snowLit(dome * 0.8 + 0.3), sn);
+    col *= 1.0 - 0.28 * ss(0.8, 1.0, rho) * (1.0 - sn);
+  } else {
+    float hb = max(0.0, 0.45 * (1.0 - dot(off, off) / (0.5625 * R * R)));
+    vec2 bo = off / (0.75 * R);
+    for (int k = 0; k < 6; k++) {
+      float fk = float(k);
+      float a = hash2(cell + fk * 1.37 + 60.0) * 6.2832;
+      float rad = (0.12 + 0.5 * hash2(cell + fk * 2.11 + 61.0)) * R;
+      float br = R * (0.34 + 0.2 * hash2(cell + fk * 3.07 + 62.0));
+      vec2 q = (off - vec2(cos(a), sin(a)) * rad) / br;
+      float hq = 1.0 - dot(q, q);
+      if (hq > hb) { hb = hq; bo = q; }
+    }
+    float hbc = clamp(hb, 0.0, 1.0);
+    // 小叶簇（worley）
+    const float FG = 11.0;
+    vec2 fp = off + vec2(hash2(cell + 70.0), hash2(cell + 71.0)) * 61.0;
+    vec2 fc0 = floor(fp / FG);
+    float f1 = 9.0 * FG; vec2 fo = vec2(0.0); float fid = 0.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 cc = fc0 + vec2(float(i), float(j));
+        vec2 cp = (cc + 0.2 + 0.6 * vec2(hash2(cc + 3.3), hash2(cc + 7.7))) * FG;
+        float dd = length(fp - cp);
+        if (dd < f1) { f1 = dd; fo = (fp - cp) / FG; fid = hash2(cc + 9.9); }
+      }
+    }
+    float cl = 1.0 - ss(0.0, 0.62 * FG, f1);
+    float leaf = 0.90 + 0.14 * cl + 0.08 * dot(fo, LD) + 0.04 * (fid - 0.5);
+    float light = (0.30 + 0.62 * hbc + 0.22 * dot(bo, LD) * hbc + 0.35 * dome) * leaf;
+    float t = clamp((light - 0.2) / 1.2, 0.0, 1.0);
+    col = mix(dk * 0.7, lt * 1.05, t);
+    if (S == 3) {          // 秋：零星的红 / 金叶丛
+      float spk = step(0.86, fid);
+      vec3 acc = mix(vec3(0.85, 0.20, 0.07), vec3(1.0, 0.82, 0.20), hash2(cell + fid * 50.0));
+      col = mix(col, acc * (0.6 + 0.5 * t), spk * cl * 0.55);
+    }
+    if (ty == 3 || (ty == 1 && S == 1 && hash2(cell + 45.0) > 0.66)) {   // 花点
+      const float BG = 6.0;
+      vec2 bc = floor(fp / BG);
+      float bh = hash2(bc + 120.0);
+      float cov = ty == 3 ? 0.8 : 0.4;
+      if (bh < cov) {
+        vec2 bp = (bc + 0.5 + (vec2(hash2(bc + 121.0), hash2(bc + 122.0)) - 0.5) * 0.5) * BG;
+        float dot1 = 1.0 - ss(0.8, 1.4, length(fp - bp));
+        vec3 flw = mix(vec3(1.0, 0.93, 0.95), vec3(1.0, 0.66, 0.80), hash2(bc + 123.0));
+        col = mix(col, flw * (0.8 + 0.3 * t), dot1 * (0.35 + 0.65 * hbc));
+      }
+    }
+    if (ty == 3) {      // 樱：夹一些嫩绿的叶
+      float gr = step(0.82, fid) * cl;
+      col = mix(col, vec3(0.50, 0.74, 0.30) * (0.65 + 0.5 * t), gr * 0.6);
+    }
+    float sn = snowC * ss(0.25, 0.75, hbc * 0.7 + dome * 0.4 - 0.05);
+    col = mix(col, snowLit(dome + 0.4 + 0.2 * hbc), sn * 0.85);
+    col *= 1.0 - 0.30 * ss(0.8, 1.0, rho);
+  }
+  return col;
+}
+
+// ---------- 地面 ----------
+vec3 groundCol(vec2 p, float fcP, int S, float wSnow) {
+  float mw = 1.0 - ss(-4.0, 30.0, fcP);       // 空地权重
+  vec3 ff, md, litc;
+  if (S == 0) { ff = vec3(0.17, 0.13, 0.08); md = vec3(0.36, 0.46, 0.20); litc = vec3(0.36, 0.22, 0.10); }
+  else if (S == 1) { ff = vec3(0.16, 0.27, 0.10); md = vec3(0.45, 0.65, 0.23); litc = vec3(0.50, 0.72, 0.28); }
+  else if (S == 2) { ff = vec3(0.10, 0.21, 0.07); md = vec3(0.33, 0.53, 0.16); litc = vec3(0.26, 0.45, 0.12); }
+  else if (S == 3) { ff = vec3(0.27, 0.16, 0.06); md = vec3(0.60, 0.48, 0.20); litc = vec3(0.78, 0.34, 0.07); }
+  else if (S == 4) { ff = vec3(0.17, 0.25, 0.10); md = vec3(0.44, 0.62, 0.27); litc = vec3(0.96, 0.72, 0.82); }
+  else { ff = vec3(0.66, 0.72, 0.84); md = vec3(0.90, 0.94, 1.0); litc = vec3(0.26, 0.21, 0.19); }
+  float m = N(p, 520.0).b * 0.5 + N(p + 211.0, 130.0).g * 0.32 + N(p + 57.0, 34.0).r * 0.18;
+  vec3 g = mix(ff, md, mw) * ((S == 5) ? (0.92 + 0.16 * m) : (0.72 + 0.6 * m));
+  float mown = ss(0.40, 0.60, N(p + 123.0, 190.0).a);
+  if (S != 5) g = mix(g, g * vec3(1.10, 1.08, 0.92), mown * 0.55 * mw);   // 修剪过的草块深浅不一
+  if (S != 5) g += grain(p) * 0.035;
+  float sp = hash2(floor(p / 2.4));            // 落叶 / 针叶 / 花瓣碎屑
+  if (S == 5) sp = 0.5;
+  if (sp < 0.10) g = mix(g, litc * (0.7 + 0.5 * m), 0.55 - 0.3 * mw);
+  if (sp > 0.93) g *= 0.72;
+  if (mw > 0.04 && S != 5) {                   // 草叶
+    const float GS = 4.8;
+    vec2 q0 = floor(p / GS);
+    float hi = 0.0, lo = 0.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 c = q0 + vec2(float(i), float(j));
+        vec2 cp = (c + 0.1 + 0.8 * vec2(hash2(c + 1.3), hash2(c + 8.1))) * GS;
+        float ang = hash2(c + 4.7) * 6.2832;
+        float len = 1.8 + 2.8 * hash2(c + 9.9);
+        float ink = 1.0 - ss(0.1, 0.8, segD(p, cp, cp + vec2(cos(ang), sin(ang)) * len));
+        if (hash2(c + 2.2) > 0.5) hi = max(hi, ink); else lo = max(lo, ink);
+      }
+    }
+    g = mix(g, g * vec3(1.2, 1.18, 0.95) + 0.02, hi * 0.4 * mw);
+    g = mix(g, g * 0.75, lo * 0.3 * mw);
+  }
+  if (mw > 0.04 && (S == 1 || S == 2)) {       // 野花（一小丛一小丛）
+    const float FG = 17.0;
+    vec2 fc = floor(p / FG);
+    if (hash2(fc + 70.0) < (S == 1 ? 0.30 : 0.22)) {
+      vec2 cp0 = (fc + 0.25 + 0.5 * vec2(hash2(fc + 71.0), hash2(fc + 72.0))) * FG;
+      float h = hash2(fc + 73.0);
+      vec3 fcol = h < 0.4 ? vec3(0.97, 0.96, 0.88) : (h < 0.7 ? vec3(0.98, 0.84, 0.22) : (h < 0.88 ? vec3(0.76, 0.60, 0.90) : vec3(0.96, 0.55, 0.65)));
+      for (int k = 0; k < 3; k++) {
+        vec2 cp = cp0 + (vec2(hash2(fc + float(k) * 1.7 + 74.0), hash2(fc + float(k) * 2.9 + 75.0)) - 0.5) * 4.8;
+        float r = length(p - cp);
+        g = mix(g, fcol, (1.0 - ss(0.9, 1.6, r)) * mw);
+        g = mix(g, vec3(0.9, 0.7, 0.2), (1.0 - ss(0.0, 0.7, r)) * 0.7 * mw);
+      }
+    }
+  }
+  if (mw > 0.04 && (S == 3 || S == 4)) {       // 落叶 / 花瓣铺在空地上
+    const float LG = 8.0;
+    vec2 lc = floor(p / LG);
+    if (hash2(lc + 90.0) < 0.5) {
+      vec2 cp = (lc + 0.3 + 0.4 * vec2(hash2(lc + 91.0), hash2(lc + 92.0))) * LG;
+      float a = hash2(lc + 93.0) * 6.2832;
+      vec2 e = rot(p - cp, a) / vec2(2.3, 1.3);
+      float h = hash2(lc + 94.0);
+      vec3 lcol = S == 3 ? (h < 0.4 ? vec3(0.85, 0.22, 0.08) : (h < 0.75 ? vec3(0.95, 0.55, 0.10) : vec3(0.95, 0.78, 0.20)))
+                         : (h < 0.5 ? vec3(1.0, 0.78, 0.86) : vec3(0.98, 0.90, 0.94));
+      g = mix(g, lcol * (0.8 + 0.3 * m), (1.0 - ss(0.7, 1.0, length(e))) * mw * 0.9);
+    }
+  }
+  if (S == 5) g = mix(g, g * vec3(0.80, 0.87, 1.0), (1.0 - ss(0.30, 0.70, m)) * 0.6);
+  if (S != 5 && wSnow > 0.002) {               // 下雪天：地上薄薄一层雪（随天气权重渐渐铺上 / 化掉）
+    float pt = ss(0.2, 0.65, N(p + 9.0, 200.0).r + 0.25);
+    g = mix(g, vec3(0.86, 0.90, 0.97) * (0.7 + 0.3 * m), pt * 0.62 * wSnow);
+  }
+  g *= 1.0 - ((S == 5) ? 0.12 : 0.24) * ss(-36.0, 0.0, fcP) * mw;      // 树冠遮出的暗边
+  return g;
+}
+
+// 空地边上的石头和倒木
+vec3 items(vec3 g, vec2 p, int S) {
+  const float IG = 46.0;
+  vec2 c0 = floor(p / IG);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      float h0 = hash2(c + 80.0);
+      if (h0 > 0.34) continue;
+      vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 81.0), hash2(c + 82.0))) * IG;
+      float fc = field(cp);
+      if (fc > -6.0 || fc < -52.0) continue;
+      float ang = hash2(c + 83.0) * 3.1416;
+      vec2 dir = vec2(cos(ang), sin(ang));
+      vec2 prp = vec2(-dir.y, dir.x);
+      if (h0 < 0.2) {
+        float r = 3.5 + 4.5 * hash2(c + 84.0);
+        vec2 q = p - cp;
+        vec2 e = vec2(dot(q, dir), dot(q, prp) / 0.82);
+        float d = length(e) / r;
+        float sdw = length(q - vec2(2.6, 3.6) * (r / 6.0)) / (r * 1.1);
+        g *= 1.0 - 0.34 * (1.0 - ss(0.6, 1.1, sdw));
+        float cov = 1.0 - ss(0.88, 1.0, d);
+        if (cov > 0.0) {
+          vec2 n = q / r;
+          float lt = 0.68 + 0.42 * dot(n, LD);
+          vec3 rc = vec3(0.50, 0.49, 0.47) * lt;
+          rc += (hash2(floor(p * 0.7)) - 0.5) * 0.06;
+          if (S != 5) rc = mix(rc, vec3(0.30, 0.42, 0.18) * lt, ss(0.2, 0.8, dot(n, LD) + hash2(c + 85.0) * 0.4) * 0.5);
+          else rc = mix(rc, vec3(0.92, 0.95, 1.0) * (0.8 + 0.2 * lt), ss(-0.1, 0.5, dot(n, LD)) * 0.85);
+          g = mix(g, rc, cov);
+        }
+      } else {
+        float L = 9.0 + 8.0 * hash2(c + 85.0);
+        float rad = 2.4 + 0.8 * hash2(c + 86.0);
+        vec2 a = cp - dir * L * 0.5, b2 = cp + dir * L * 0.5;
+        float dd = segD(p, a, b2);
+        float ds = segD(p - vec2(2.4, 3.4), a, b2);
+        g *= 1.0 - 0.32 * (1.0 - ss(rad * 0.4, rad * 1.5, ds));
+        float cov = 1.0 - ss(rad - 0.7, rad + 0.3, dd);
+        if (cov > 0.0) {
+          float side = clamp(dot(p - cp, prp) / rad, -1.0, 1.0);
+          float sl = side * dot(prp, LD);
+          float lt = 0.72 + 0.32 * sl;
+          float along = dot(p - cp, dir);
+          vec3 bc = vec3(0.30, 0.20, 0.11) * lt * (0.88 + 0.12 * sin(dot(p - cp, prp) * 5.0 + hash2(c + 87.0) * 6.0));
+          if (abs(along) > L * 0.5 - 1.3) bc = vec3(0.60, 0.44, 0.26) * lt;
+          if (S != 5) bc = mix(bc, vec3(0.28, 0.40, 0.16) * lt, 0.22 * ss(0.0, 0.6, sl + 0.2) * step(0.5, hash2(c + 88.0)));
+          else bc = mix(bc, vec3(0.92, 0.95, 1.0) * (0.8 + 0.2 * lt), 0.75 * ss(-0.3, 0.4, sl + 0.3));
+          g = mix(g, bc, cov);
+        }
+      }
+    }
+  }
+  return g;
+}
+
+// 天气权重：w0 晴 / uWx = (多云 雨 雪 雾) / w5 风，和为 1；天气切换时权重慢慢过渡，调色和影子强度跟着连续变化
+vec3 weatherGrade(vec3 c, float w0, vec4 wa, float w5) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 r = w0 * (c * vec3(1.04, 1.02, 0.97)) + w5 * c;
+  r += wa.x * (mix(vec3(l), c, 0.86) * vec3(0.96, 0.97, 1.0));
+  r += wa.y * (mix(vec3(l), c, 1.12) * 0.80 * vec3(0.94, 0.98, 1.04));
+  r += wa.z * (mix(vec3(l), c, 0.92) * vec3(0.97, 0.99, 1.03));
+  r += wa.w * (mix(c, vec3(0.62, 0.69, 0.72), 0.14) * 0.96);
+  return r;
+}
+
+// 季节切换：一道柔软的宽波前从左上扫到右下（宽约半个屏幕、边缘带噪声），波前之内两个季节交叉淡变，其余地方只算一个季节
+float seasonMask(vec2 p) {
+  float bl = uP[3];
+  if (bl >= 0.999) return 1.0;
+  float pos = dot(p / uRes, vec2(0.6, 0.4));
+  float nz = (N(p, 600.0).b - 0.5) * 0.3;
+  return ss(0.0, 0.45, bl * 1.85 - 0.2 - pos + nz);
+}
+float cSp() { return clamp(length(uCur.zw) / 800.0, 0.0, 1.0); }            // 光标速度 0..1
+float selS(int s, int S0, int S1, float m) { return (S0 == s ? 1.0 - m : 0.0) + (S1 == s ? m : 0.0); }
+float gustAt(vec2 p, float t, float wind) {       // 全场共用的阵风：树冠、飘落物、雪都被同一道风带推着
+  float g = 0.5 + 0.5 * sin(dot(p, vec2(0.0058, 0.0024)) - t * (0.9 + 0.6 * wind));
+  return g * g * (3.0 - 2.0 * g);
+}
+
+vec4 sceneS(vec2 p, int S) {
+  float w1 = uWx.x, w2 = uWx.y, w3 = uWx.z, w4 = uWx.w, w5 = uWx2.x;
+  float w0 = max(0.0, 1.0 - w1 - w2 - w3 - w4 - w5);
+  float keep = mix(0.5, 1.0, clamp(uP[2], 0.0, 1.0));
+  float soft = w0 * 0.10 + w5 * 0.14 + (w1 + w2 + w3 + w4) * 0.5;                       // 影子边缘：晴天锐利，阴天柔
+  float strn = (S == 5) ? 0.75 : (w0 + w5) * 0.55 + w4 * 0.22 + w3 * 0.34 + (w1 + w2) * 0.32;
+  float snowC = (S == 5) ? 1.0 : w3 * 0.5;
+  vec2 c0 = floor(p / G);
+  float bestPri = -9.0, wCover = 0.0, wR = 0.0, wH = 0.0, ao = 0.0;
+  vec2 wCell = vec2(0.0), wOff = vec2(0.0);
+  float wD = 0.0, wTh = 0.0, wr = 0.0;
+  int wTy = -1;
+  float sA[25];
+  float hA[25];
+  // 5x5 邻域：冠幅最大约 37px，网格 32px，保证不被格子边切掉
+  for (int j = -2; j <= 2; j++) {
+    for (int i = -2; i <= 2; i++) {
+      int k = (j + 2) * 5 + (i + 2);
+      sA[k] = 0.0; hA[k] = 0.0;
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + 20.0) > keep) continue;
+      vec2 jt = vec2(hash2(c + 1.7), hash2(c + 5.3));
+      vec2 pos = (c + 0.5 + (jt - 0.5) * 0.7) * G;
+      float sz = hash2(c + 12.7);
+      int ty = pickType(hash2(c + 3.9), S);
+      float ht = clamp(0.75 * sz + 0.25 * hash2(c + 9.1), 0.0, 1.0);
+      float r = G * (0.56 + 0.5 * sz);
+      if (ty == 0) r *= 0.92;
+      vec2 off = p - pos;
+      float d2 = dot(off, off);
+      // 影子：个子高的投得远，针叶树的影子又窄又长
+      float shLen = (6.0 + 32.0 * ht) * (ty == 0 ? 1.35 : 1.0);
+      vec2 so = p - pos - SD * shLen;
+      float sr = r * 0.9;
+      float sd;
+      if (ty == 0) { vec2 pr = vec2(-SD.y, SD.x); sd = length(vec2(dot(so, SD) / 1.5, dot(so, pr) / 0.72)) / sr; }
+      else sd = length(so) / sr;
+      bool inShadow = sd < 1.0 + soft * 0.5;
+      bool inAO = d2 < r * r * 2.1;
+      if (!inShadow && !inAO) continue;
+      // 这棵树是否存在：离空地边缘近的稀一点，空地里没有树
+      float u3 = hash2(c + 31.1);
+      float fc = field(pos);
+      if (fc < r * 0.35 + 6.0 + 20.0 * u3 * u3) continue;
+      float s = (1.0 - ss(1.0 - soft, 1.0 + soft * 0.5, sd)) * (ty == 4 ? 0.5 : 1.0);
+      sA[k] = s; hA[k] = (ty == 4) ? ht * 0.6 : ht;
+      float dist = sqrt(d2);
+      if (inAO) ao = max(ao, 1.0 - ss(r * 0.75, r * 1.45, dist));
+      if (d2 < r * r * 1.3) {
+        float th = atan(off.y, off.x);
+        float R = crownR(ty, th, r, c);
+        if (dist < R) {
+          float pri = (ty == 4) ? ht * 0.2 - 2.0 : ht + pos.y * 0.0002;
+          if (pri > bestPri) {
+            bestPri = pri; wTy = ty; wCell = c; wOff = off; wR = R; wr = r; wD = dist; wTh = th; wH = hA[k];
+            wCover = clamp((R - dist) * uScale + 0.5, 0.0, 1.0);
+          }
+        }
+      }
+    }
+  }
+  float fcP = field(p);
+  float mw = 1.0 - ss(-4.0, 30.0, fcP);
+  vec3 g = groundCol(p, fcP, S, w3);
+  g = items(g, p, S);
+  float sg = 0.0;
+  for (int k = 0; k < 25; k++) sg = max(sg, sA[k]);
+  vec3 stint = vec3(0.55, 0.63, 0.80);
+  vec3 gs = g * mix(vec3(1.0), stint, sg * strn * 1.25) * (1.0 - 0.38 * ao * (1.0 - mw));
+  vec3 col = gs;
+  float alpha = 0.0;
+  if (wTy >= 0) {
+    if (wTy == 4) {
+      float ink = twigInk(wOff, wR, wCell);
+      float lit = 0.75 + 0.25 * dot(wOff / max(wD, 0.001), LD);
+      vec3 tw = (S == 5) ? mix(vec3(0.40, 0.40, 0.44), vec3(0.62, 0.64, 0.70), 0.5) : vec3(0.22, 0.15, 0.10);
+      tw *= lit;
+      col = mix(gs, tw, ink * 0.9);
+    } else {
+      vec3 cc = crownShade(wOff, wD, wTh, wR, wr, wTy, wCell, S, snowC);
+      float shOn = 0.0;
+      for (int k = 0; k < 25; k++) shOn = max(shOn, sA[k] * step(wH + 0.02, hA[k]));
+      cc *= mix(vec3(1.0), stint, shOn * strn * 1.1);
+      col = mix(gs, cc, wCover);
+      alpha = 0.04 + 0.96 * hash2(wCell + 55.0);     // 树的编号：live 里按编号让每棵树自己摇
+    }
+  }
+  col = weatherGrade(col, w0, uWx, w5);
+  return vec4(col, alpha);
+}
+vec4 scene(vec2 p) {
+  float m = seasonMask(p);
+  int S1 = int(uP[0] + 0.5), S0 = int(uP[1] + 0.5);
+  if (m > 0.999 || S0 == S1) return sceneS(p, S1);
+  if (m < 0.001) return sceneS(p, S0);
+  vec4 a = sceneS(p, S0), b = sceneS(p, S1);
+  return vec4(mix(a.rgb, b.rgb, m), m < 0.5 ? a.a : b.a);
+}
+
+// ---------- live：天气 ----------
+float rainLayer(vec2 p, float t, float fl) {
+  float cs = 17.0 + 7.0 * fl;
+  float cl = 96.0 + 30.0 * fl;
+  float sp = 560.0 + 170.0 * fl;
+  vec2 pp = p;
+  if (uCurA > 0.01) pp -= curPush(p, 120.0) * cSp() * 24.0;                    // 雨丝被光标的气流拨偏
+  vec2 q = rot(pp, 0.16);
+  q.y -= t * sp;
+  vec2 cell = floor(vec2(q.x / cs, q.y / cl));
+  vec2 f = vec2(q.x / cs - cell.x, q.y / cl - cell.y);
+  float h = hash2(cell + 500.0 + fl * 9.0);
+  if (h > 0.5) return 0.0;
+  float xs = 0.2 + 0.6 * hash2(cell + 501.0 + fl * 9.0);
+  float ys = 0.5 * hash2(cell + 502.0 + fl * 9.0);
+  float len = 24.0 + 16.0 * hash2(cell + 503.0);
+  float dx = abs(f.x - xs) * cs;
+  float al = (f.y - ys) * cl;
+  float a = (1.0 - ss(0.3, 0.95, dx)) * ss(0.0, 4.0, al) * (1.0 - ss(len - 4.0, len, al));
+  return a * (0.35 + 0.65 * clamp(al / len, 0.0, 1.0));
+}
+float snowLayer(vec2 p, float t, float fl, float thr) {
+  float cs = 90.0 - 17.0 * fl;
+  vec2 vel = vec2(7.0 + 3.0 * fl, 30.0 + 22.0 * fl);
+  vec2 q = p - vel * t - vec2(gustAt(p, t, uWx2.x) * 10.0, 0.0);              // 雪被阵风整片推偏
+  if (uCurA > 0.01) q -= curPush(p, 140.0) * cSp() * 30.0 + uCur.zw * 0.03 * curNear(p, 110.0);   // 光标带起气流：雪被推开、卷走
+  vec2 cell = floor(q / cs);
+  vec2 f = q - cell * cs;
+  float h1 = hash2(cell + 600.0 + fl * 7.0);
+  float af = ss(0.0, 0.08, thr - h1);                                         // 雪量变化时雪花一片片淡入淡出，不突然出现
+  if (af <= 0.0) return 0.0;
+  float h2 = hash2(cell + 601.0 + fl * 7.0), h3 = hash2(cell + 602.0 + fl * 7.0);
+  vec2 cp = cs * (0.3 + 0.4 * vec2(h2, h3)) + vec2(sin(t * (0.7 + h2) + h3 * 6.28), cos(t * 0.6 + h2 * 6.28)) * cs * 0.07;
+  float r = 1.6 + 0.8 * fl + 0.4 * h1;
+  vec2 dq = f - cp;
+  return (1.0 - ss(r * 0.1, r * 1.0, length(vec2(dq.x, dq.y * 0.6)))) * 0.85 * af;   // 纵向拉长 = 动态模糊
+}
+
+// 季节飘落物：秋叶、樱花瓣、春天的花瓣与嫩叶、夏天的花粉、松针
+vec3 drift(vec3 col, vec2 p, float t, int S, float wg, float nt, float w2, float w3, float wind) {
+  float dim = 1.0 - 0.55 * nt;
+  for (int L = 0; L < 2; L++) {
+    float fl = float(L);
+    float cs = 64.0 + 34.0 * fl;
+    float sz = 1.0 + 0.55 * fl;
+    vec2 off = fl < 0.5 ? vec2(uP[4], uP[5]) : vec2(uP[6], uP[7]);             // 累计位移在脚本里积分，风速变化时图案不会跳
+    float pres = (S == 3) ? 0.62 : ((S == 4) ? 0.78 : ((S == 1) ? 0.36 : ((S == 2) ? 0.5 : ((S == 0) ? 0.32 : 0.0))));
+    pres = min(pres + 0.18 * wind, 0.95) * mix(1.0, 0.4, w3);
+    float gs = gustAt(p, t, wind);                                             // 与树冠摇摆同一道阵风：风带过处叶子 / 花瓣被整片吹偏
+    vec2 q = p - off - vec2(gs * (8.0 + 12.0 * wind), -gs * 3.0);
+    if (uCurA > 0.01) q -= curPush(p, 150.0) * cSp() * 34.0 + uCur.zw * 0.03 * curNear(p, 120.0);   // 光标掠过：叶子 / 花瓣被推开并带着旋走
+    vec2 cell = floor(q / cs);
+    vec2 f = q - cell * cs;
+    float h1 = hash2(cell + 200.0 + fl * 13.0);
+    float af = ss(0.0, 0.1, pres - h1) * wg;
+    if (af <= 0.0) continue;
+    float hc = h1 / max(pres, 0.001);
+    float h2 = hash2(cell + 201.0 + fl * 13.0), h3 = hash2(cell + 202.0 + fl * 13.0);
+    vec2 cp = cs * (0.2 + 0.6 * vec2(h2, h3)) + vec2(sin(t * (0.9 + h2) + h3 * 6.28), cos(t * (0.7 + h3) + h2 * 6.28)) * cs * 0.11;
+    vec2 d = f - cp;
+    if (dot(d, d) > 40.0) continue;
+    float ang = t * (0.8 + h3 * 1.6) * (h2 > 0.5 ? 1.0 : -1.0) + h1 * 60.0;
+    float flip = 0.35 + 0.65 * abs(cos(t * (1.1 + h2) + h3 * 9.0));
+    vec2 e = rot(d, ang);
+    if (S == 2) {                                   // 夏：花粉光点
+      float a = exp(-dot(d, d) / (1.3 * sz * sz));
+      col += vec3(1.0, 0.95, 0.60) * a * 0.45 * (1.0 - 0.5 * nt) * af;
+    } else if (S == 0) {                            // 松针
+      float a = 1.0 - ss(0.6, 1.0, length(e / vec2(3.0 * sz, 0.55 * sz)));
+      col = mix(col, vec3(0.55, 0.38, 0.14) * dim, a * 0.8 * af);
+    } else {
+      vec2 ax = (S == 3) ? vec2(2.9 * sz, 1.6 * sz * flip) : vec2(2.0 * sz, 1.2 * sz * flip);
+      float a = 1.0 - ss(0.75, 1.0, length(e / ax));
+      vec3 lc;
+      if (S == 3) lc = (hc < 0.4) ? vec3(0.82, 0.18, 0.07) : ((hc < 0.75) ? vec3(0.95, 0.50, 0.08) : vec3(0.96, 0.76, 0.16));
+      else if (S == 4) lc = mix(vec3(1.0, 0.76, 0.85), vec3(1.0, 0.92, 0.95), hc);
+      else lc = (hc < 0.7) ? vec3(1.0, 0.88, 0.92) : vec3(0.50, 0.75, 0.25);
+      col = mix(col, lc * (0.75 + 0.35 * flip) * dim, a * 0.95 * af);
+    }
+  }
+  return col;
+}
+
+// 闪光：冬天雪面的晶亮，其余季节夜里草上的露珠
+float glint(vec2 p, float t, float thr) {
+  vec2 c = floor(p / 9.0);
+  float h = hash2(c + 300.0);
+  if (h > thr) return 0.0;
+  vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 301.0), hash2(c + 302.0))) * 9.0;
+  float tw = pow(0.5 + 0.5 * sin(t * (2.0 + 3.0 * h / thr) + h * 90.0), 6.0);
+  return tw * (1.0 - ss(0.4, 1.6, length(p - cp)));
+}
+
+vec3 fireflies(vec2 p, float t) {
+  vec3 acc = vec3(0.0);
+  vec2 c0 = floor(p / 60.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      float h = hash2(c + 400.0);
+      if (h > 0.45) continue;
+      vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 401.0), hash2(c + 402.0))) * 60.0;
+      cp += vec2(sin(t * 0.42 + h * 30.0) * 14.0 + sin(t * 1.1 + h * 7.0) * 3.0, cos(t * 0.35 + h * 21.0) * 12.0 + cos(t * 0.9 + h * 5.0) * 3.0);
+      if (uCurL > 0.01) {                                                     // 光标停着时萤火虫慢慢聚拢
+        vec2 dl = uCur.xy - cp;
+        float ln = length(dl);
+        cp += dl / max(ln, 1.0) * min(ln, 42.0) * uCurL * (1.0 - cSp()) * ss(170.0, 40.0, ln);
+      }
+      vec2 dd = p - cp;
+      float r2 = dot(dd, dd);
+      if (r2 > 400.0) continue;
+      if (field(cp) > 34.0) continue;
+      float bl = pow(0.5 + 0.5 * sin(t * (1.1 + h) + h * 40.0), 3.0);
+      acc += vec3(0.7, 1.0, 0.3) * (exp(-r2 / 14.0) * 0.55 + exp(-r2 / 1.6) * 0.9) * bl;
+    }
+  }
+  return acc;
+}
+
+// ---------- live：动物 ----------
+float birdShape(vec2 l, float t, float ph, float w) {
+  l *= 0.8;
+  float glide = ss(-0.3, 0.4, sin(t * 0.7 + ph * 2.1));                      // 拍一阵翅膀、再平展着滑一阵
+  float flap = sin(t * 11.0 + ph);
+  float span = 5.5 * mix(0.92, 0.5 + 0.5 * abs(flap), glide);
+  float lean = flap * 1.2 * glide;
+  vec2 sh = vec2(0.8, 0.0);
+  float dw = 1e3;
+  for (int s = 0; s < 2; s++) {
+    float sg = (s == 0) ? 1.0 : -1.0;
+    vec2 tip = vec2(-1.6 + lean, sg * span);
+    vec2 mid = vec2(0.2 + lean * 0.4, sg * span * 0.55);
+    dw = min(dw, min(segD(l, sh, mid), segD(l, mid, tip)));
+  }
+  float wing = 1.0 - ss(-0.2, 0.6, dw - 0.9 * w);
+  float body = 1.0 - ss(0.75, 1.0, length(l / vec2(3.0 * w, 1.15 * w)));
+  float head = 1.0 - ss(0.5, 1.0, length(l - vec2(3.2, 0.0)) / (0.9 * w));
+  float tail = 1.0 - ss(0.0, 0.6, segD(l, vec2(-2.5, 0.0), vec2(-5.0, 0.0)) - 0.8 * w);
+  return max(max(wing, body), max(head, tail));
+}
+vec3 deerPass(vec3 col, vec2 p, float t, float s1, float s12, float s3, float s5) {
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    if (floor(ob.w) != 1.0) continue;
+    float fade = fract(ob.w) / 0.99;
+    vec2 q = p - ob.xy;
+    if (dot(q, q) > 576.0) continue;
+    float ph = float(i) * 3.7;
+    vec2 ca = vec2(cos(ob.z), sin(ob.z));
+    vec2 pa = vec2(-ca.y, ca.x);
+    vec2 l = vec2(dot(q, ca), dot(q, pa));
+    vec2 sh = vec2(2.4, 3.6);
+    vec2 ls = l - vec2(dot(sh, ca), dot(sh, pa));
+    col *= 1.0 - 0.32 * (1.0 - ss(0.7, 1.15, length(ls / vec2(7.0, 3.2)))) * fade;
+    l.y += sin(t * 2.6 + ph) * 0.35 * clamp(l.x / 6.5, -1.0, 1.0);
+    float hy = sin(t * 1.7 + ph) * 0.7;
+    float body = 1.0 - ss(0.82, 1.0, length(l / vec2(6.6, 3.0)));
+    float neck = 1.0 - ss(1.1, 1.9, segD(l, vec2(5.0, 0.0), vec2(9.5, hy * 0.7)));
+    float head = 1.0 - ss(0.8, 1.0, length((l - vec2(11.0, hy)) / vec2(2.7, 1.5)));
+    float ear = max(1.0 - ss(0.5, 1.1, length(l - vec2(9.6, hy + 1.9))), 1.0 - ss(0.5, 1.1, length(l - vec2(9.6, hy - 1.9))));
+    float m = max(max(body, neck), max(head, ear));
+    vec3 dc = mix(mix(vec3(0.55, 0.37, 0.21), vec3(0.50, 0.31, 0.16), s3), vec3(0.46, 0.40, 0.36), s5);
+    float lt = 0.85 + 0.3 * dot(q, LD) / 7.0;
+    dc = mix(dc, dc * 1.35, step(0.82, sin(l.x * 1.9 + 1.0) * sin(l.y * 2.6)) * body * s12);
+    float rump = 1.0 - ss(0.7, 1.0, length((l - vec2(-5.8, 0.0)) / vec2(1.6, 1.8)));
+    dc = mix(dc, vec3(0.92, 0.88, 0.80), rump * 0.9);
+    dc = mix(dc, vec3(0.92, 0.95, 1.0), 0.35 * body * ss(-0.5, 0.5, dot(q, LD) / 5.0) * s5);
+    col = mix(col, dc * lt, m * fade);
+    if (hash2(vec2(float(i), 7.0)) > 0.5 && s1 < 0.5) {          // 公鹿的角
+      float a1 = min(segD(l, vec2(10.2, hy + 0.9), vec2(8.0, hy + 3.4)), segD(l, vec2(9.2, hy + 2.2), vec2(10.6, hy + 3.6)));
+      float a2 = min(segD(l, vec2(10.2, hy - 0.9), vec2(8.0, hy - 3.4)), segD(l, vec2(9.2, hy - 2.2), vec2(10.6, hy - 3.6)));
+      col = mix(col, vec3(0.40, 0.30, 0.20), (1.0 - ss(0.2, 0.8, min(a1, a2))) * fade * 0.9);
+    }
+  }
+  return col;
+}
+vec3 birdPass(vec3 col, vec2 p, float t) {
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    if (floor(ob.w) != 0.0) continue;
+    float fade = fract(ob.w) / 0.99;
+    float ph = float(i) * 2.3;
+    vec2 ca = vec2(cos(ob.z), sin(ob.z));
+    vec2 pa = vec2(-ca.y, ca.x);
+    vec2 qs = p - ob.xy - vec2(11.0, 17.0);          // 影子落在树冠上
+    if (dot(qs, qs) < 200.0) col *= 1.0 - 0.28 * birdShape(vec2(dot(qs, ca), dot(qs, pa)), t, ph, 1.7) * fade;
+    vec2 q = p - ob.xy;
+    if (dot(q, q) < 200.0) {
+      float bs = birdShape(vec2(dot(q, ca), dot(q, pa)), t, ph, 0.9);
+      col = mix(col, vec3(0.13, 0.12, 0.12) + 0.05 * sin(t * 12.0 + ph), bs * fade);
+    }
+  }
+  return col;
+}
+
+vec3 live(vec2 p, vec4 b) {
+  int S1 = int(uP[0] + 0.5), S0 = int(uP[1] + 0.5);
+  float sm = seasonMask(p);
+  float sel1 = selS(1, S0, S1, sm), sel2 = selS(2, S0, S1, sm), sel3 = selS(3, S0, S1, sm), sel4 = selS(4, S0, S1, sm), sel5 = selS(5, S0, S1, sm);
+  float w1 = uWx.x, w2 = uWx.y, w3 = uWx.z, w4 = uWx.w, w5 = uWx2.x;
+  float w0 = max(0.0, 1.0 - w1 - w2 - w3 - w4 - w5);
+  float t = uTime, nt = uNight, day = 1.0 - nt;
+  float wind = w5;
+  vec3 col = b.rgb;
+  float crown = step(0.02, b.a);
+  float fcP = field(p);
+  float clr = 1.0 - ss(-6.0, 26.0, fcP);
+
+  // 每棵树自己摇（按树编号取相位，只在自己的树冠里取样；不是整屏扭曲）
+  if (crown > 0.5) {
+    // 所有树共用同一道阵风：相位只取决于位置（沿风向传播），每棵树只有一点点自己的偏差，不是逐棵树各抖各的
+    float ph = b.a * 1.2;
+    float gu = gustAt(p, t, wind);
+    float wv = dot(p, vec2(0.0058, 0.0024));
+    float amp = mix(0.55, 2.8, wind) * (0.3 + 0.7 * gu);
+    vec2 off = amp * vec2(sin(wv * 1.5 - t * 1.5 + ph) + 0.5 * wind, 0.6 * cos(wv * 1.2 - t * 1.2 + ph));
+    if (uCurA > 0.01) off += curPush(p, 150.0) * cSp() * 2.0;
+    vec4 s2 = stat(p - off);
+    if (abs(s2.a - b.a) < 0.012) col = s2.rgb;
+    col *= 1.0 + 0.045 * wind * gu * sin(wv * 2.0 - t * 3.1 + ph);
+  }
+
+  // 晴：树缝里漏下来的光斑，慢慢移动
+  float clearW = w0 + 0.7 * w5;
+  if (clearW > 0.0) {
+    vec2 mv = vec2(t * 2.2, t * 1.1) * (1.0 + wind * 1.5);
+    float dp = N(p + mv, 64.0).g * 0.55 + N(p * 1.7 + mv * 1.3 + 40.0, 28.0).r * 0.45;
+    float spot = ss(0.56, 0.72, dp);
+    col += vec3(1.0, 0.93, 0.72) * spot * 0.09 * clearW * day * ((crown > 0.5) ? 0.5 : (1.0 - 0.4 * clr));
+  }
+  // 多云：云影慢慢飘过
+  if (w1 > 0.002) {
+    float cs2 = N(p * 0.8 + vec2(t * 9.0, t * 3.0), 700.0).b * 0.6 + N(p + vec2(t * 14.0, t * 5.0) + 99.0, 260.0).g * 0.4;
+    float cm = ss(0.40, 0.68, cs2);
+    col *= 1.0 - 0.30 * cm * w1;
+    col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.15 * cm * w1);
+  }
+  // 雨：空地和林间缝隙里有水洼，雨点打出涟漪
+  if (w2 > 0.002) {
+    float pud = (1.0 - crown) * ss(0.58, 0.70, N(p + 31.0, 110.0).a) * (0.35 + 0.65 * clr) * w2;
+    col = mix(col, col * vec3(0.72, 0.80, 0.95) + vec3(0.03, 0.05, 0.07), pud * 0.7);
+    for (int g = 0; g < 2; g++) {
+      float cs3 = (g == 0) ? 52.0 : 71.0;
+      vec2 pp = p + float(g) * 31.0;
+      vec2 cell = floor(pp / cs3);
+      if (hash2(cell + 3.3 + float(g) * 5.0) < 0.6) {
+        float h = hash2(cell + 13.0 * float(g));
+        vec2 cp = (cell + 0.28 + 0.44 * vec2(hash2(cell + 1.1), hash2(cell + 2.2))) * cs3;
+        float phs = fract(t * 0.7 + h * 5.0);
+        float dd = abs(length(pp - cp) - phs * 12.0);
+        float ring = (1.0 - ss(0.0, 1.2, dd)) * (1.0 - phs) * ss(0.1, 0.6, pud);
+        col += vec3(0.55, 0.65, 0.80) * ring * 0.35 * (1.0 - 0.5 * nt);
+      }
+    }
+  }
+  // 地面的动物：鹿
+  col = deerPass(col, p, t, sel1, sel1 + sel2, sel3, sel5);
+  // 雾：低低的雾带漂在树冠之间，缝隙和空地里更浓，树冠顶上薄一点
+  if (w4 > 0.002) {
+    float fg = N(p * 0.9 + vec2(t * 6.0, t * 2.5), 380.0).b * 0.6 + N(p + vec2(-t * 9.0, t * 3.0) + 50.0, 170.0).g * 0.4;
+    fg = ss(0.36, 0.78, fg);
+    float gap = (crown > 0.5) ? 0.45 : 1.0;
+    col = mix(col, vec3(0.80, 0.85, 0.88), (0.12 + fg * 0.62 * gap) * w4);
+  }
+  // 鸟（飞在树冠上面）
+  col = birdPass(col, p, t);
+
+  // 夜：月光；晴天的月光斑
+  col = moon(col, nt * 0.92);
+  if (nt > 0.01) {
+    col += vec3(0.03, 0.05, 0.09) * clr * (1.0 - crown) * nt * (1.0 + sel5);
+    if (clearW > 0.0) {
+      float mp = N(p * 1.1 + vec2(t * 1.6, t * 0.8) + 7.0, 90.0).g;
+      col += vec3(0.10, 0.14, 0.22) * ss(0.58, 0.74, mp) * 0.5 * nt * clearW * (1.0 - 0.5 * crown);
+    }
+  }
+  // 冬天雪面闪光；其余季节晴夜草上的露珠
+  if (sel5 > 0.002) col += vec3(0.85, 0.92, 1.0) * glint(p, t, 0.012) * 0.6 * mix(1.0, 0.45, nt) * sel5;
+  if (w0 * (1.0 - sel5) > 0.002 && nt > 0.01) col += vec3(0.8, 0.9, 1.0) * glint(p, t, 0.025) * (1.0 - crown) * 0.5 * nt * w0 * (1.0 - sel5);
+  // 萤火虫
+  float fw = sel1 + sel2 + sel4;
+  if (fw > 0.002 && nt > 0.02) col += fireflies(p, t) * nt * (crown > 0.5 ? 0.35 : 1.0) * fw;
+
+  // 飘落物（季节切换的波前里，新旧两种飘落物按权重各画一遍）
+  if (sm < 0.999) col = drift(col, p, t, S0, 1.0 - sm, nt, w2, w3, w5);
+  if (sm > 0.001) col = drift(col, p, t, S1, sm, nt, w2, w3, w5);
+
+  // 雨点 / 雪花
+  if (w2 > 0.002) {
+    float r = rainLayer(p, t, 0.0) + rainLayer(p, t, 1.0) + rainLayer(p, t, 2.0);
+    col = mix(col, vec3(0.75, 0.82, 0.95) * (1.0 - 0.5 * nt), clamp(r, 0.0, 1.0) * 0.30 * w2);
+  }
+  float snowThr = max(w3 * 0.5, sel5 * 0.12);
+  if (snowThr > 0.0) {
+    float sf = snowLayer(p, t, 0.0, snowThr) + snowLayer(p, t, 1.0, snowThr) + snowLayer(p, t, 2.0, snowThr);
+    col = mix(col, vec3(0.95, 0.97, 1.0) * (1.0 - 0.3 * nt), clamp(sf, 0.0, 1.0) * 0.8);
+  }
+
+  // 轻微暗角 + 抖动
+  vec2 vq = (p - uRes * 0.5) / uRes;
+  col *= 1.0 - 0.22 * dot(vq, vq);
+  col += grain(p) * 0.012;
+  // 日出日落前后的暖光（按本机时间，夜里不加）
+  col = mix(col, col * vec3(1.14, 0.92, 0.74) + vec3(0.035, 0.012, 0.0), uWx2.y * 0.5 * (1.0 - uNight));
+  return clamp(col, 0.0, 1.0);
+}
+`,
+  // ---------- 自动季节 / 实时天气 / 晨昏 ----------
+  // 自动季节：温带按日历；热带城市（|纬度| < 23.5°，比如印度）按当地气候换一套：
+  //   1 月松林（凉季）、2-3 月花季（樱花）、4-5 月夏、6-9 月季风（春天般的新绿，配合实时降雨）、10-11 月秋色、12 月松林
+  // 南半球城市整体错开半年。季节巡游：每 4 小时换一个季节，所有季节都能看到
+  autoSeason() {
+    const d = new Date(), lat = +P.lat || 0;
+    let m = d.getMonth(), day = d.getDate();
+    if (lat < 0) m = (m + 6) % 12;
+    if (Math.abs(lat) < 23.5) {
+      if (m === 0 || m === 11) return 0;
+      if (m === 1 || m === 2) return 4;
+      if (m === 3 || m === 4) return 2;
+      if (m >= 5 && m <= 8) return 1;
+      return 3;
+    }
+    const md = m * 100 + day;
+    if (md < 200 || m === 11) return 5;
+    if (md >= 225 && md < 315) return 4;
+    if (m >= 2 && m <= 4) return 1;
+    if (m >= 5 && m <= 7) return 2;
+    return 3;
+  },
+  tourSeason() {
+    const order = [1, 4, 2, 3, 5, 0];
+    return order[Math.floor(Date.now() / (4 * 3600 * 1000)) % order.length];
+  },
+  dyn(t) {
+    if (this._dynT && t - this._dynT < 2) return; this._dynT = t;
+    const s = P.season === 6 ? this.autoSeason() : P.season === 7 ? this.tourSeason() : P.season;
+    const live = typeof SCAPE_WXNOW === 'function' ? SCAPE_WXNOW() : 1;          // 1 晴 2 多云 3 雨 4 雪 5 雾 6 大风
+    const w = P.weather >= 6 ? [0, 0, 1, 2, 3, 4, 5][live] : P.weather;
+    const X = window.SCAPE_WX || { rise: 6.3, set: 18.1 };
+    const h = typeof SCAPE_CITYHOUR === 'function' ? SCAPE_CITYHOUR() : new Date().getHours();
+    const bump = (c, r) => Math.max(0, 1 - Math.abs(h - c) / r);
+    const gold = Math.max(bump(X.rise + 0.4, 1.1), bump(X.set - 0.3, 1.2));
+    if (P._s === undefined) {                                         // 第一次：直接到位，不做过渡
+      P._s = P._s0 = s; P._bl = 1; P._w = w; this.wxw = [0, 0, 0, 0, 0, 0]; this.wxw[w] = 1; this.gold = gold; this.off = [0, 0, 0, 0];
+    } else {
+      if (s !== P._s) { P._s0 = P._bl >= 0.5 ? P._s : P._s0; P._s = s; P._bl = 0; }   // 季节变了：从当前画面慢慢渐变到新季节
+      P._w = w;
+    }
+    P._gold = gold;
+  },
+  onSettings() { this._dynT = 0; },
+  init() {
+    this.dyn(0);
+    // 鸟：白天在树冠上空成群飞过；夜里消失（鹿夜里也出来）
+    this.life = makeLife([
+      { type: 0, n: () => Math.round(P.wildlife * 1.2), speed: 64, turn: 1.2, mode: 'day', wrap: true, flock: true, groups: 2, flockR: 140, sepR: 22, wander: 0.8 },
+    ]);
+    this.deer = [];
+  },
+  onResize() { this.life.reset(); this.deer.length = 0; },
+  objects: [],
+  step(dt, t) {
+    this.dyn(t);
+    // 天气权重：六种天气各一个 0..1 权重，慢慢（约 4 秒）过渡；借 scape-core 的 wxCur 传给着色器（uWx / uWx2）
+    const Wt = this.wxw, tw = P._w, k = 1 - Math.exp(-dt / 1.3);
+    let moving = false;
+    for (let i = 0; i < 6; i++) { const d = (i === tw ? 1 : 0) - Wt[i]; if (Math.abs(d) > 0.004) { Wt[i] += d * k; moving = true; } else Wt[i] = i === tw ? 1 : 0; }
+    this.gold += (P._gold - this.gold) * Math.min(1, dt * 0.5);
+    wxCur.cloud = Wt[1]; wxCur.rain = Wt[2]; wxCur.snow = Wt[3]; wxCur.fog = Wt[4]; wxCur.wind = Wt[5]; wxCur.gold = this.gold;
+    if (moving) cacheOK = false;                                      // 影子强度、地面积雪、调色都随权重连续变，过渡期间每帧重画静态层
+    if (P._bl < 1) { P._bl = Math.min(1, P._bl + dt / 4.5); cacheOK = false; }
+    // 飘落物累计位移：速度（随风、雨变化）积分，避免速度突变时整片图案跳动
+    for (let L = 0; L < 2; L++) {
+      const bx = 11 * (1 + 0.7 * L), by = 25 * (1 + 0.7 * L), wx = 150 + 60 * L, wy = 34 + 20 * L;
+      const vx = (bx + (wx - bx) * Wt[5]) * (1 - 0.6 * Wt[2]), vy = by + (wy - by) * Wt[5];
+      this.off[L * 2] += vx * dt; this.off[L * 2 + 1] += vy * dt;
+    }
+    P._o0x = this.off[0]; P._o0y = this.off[1]; P._o1x = this.off[2]; P._o1y = this.off[3];
+    this.life.step(dt, t);
+    scatterLife(this.life, dt, 160, 64, 1.0);
+    const D = this.deer, want = FB ? Math.round(P.wildlife * 0.7) : 0;
+    let alive = D.filter(g => !g.dead).length;
+    while (alive < want) { const g = spawnDeer(); if (!g) break; D.push(g); alive++; }
+    let extra = alive - want;
+    for (const g of D) if (extra > 0 && !g.dead) { g.dead = true; extra--; }
+    for (let i = D.length - 1; i >= 0; i--) {
+      const g = D[i];
+      const ok = FB && !g.dead && curS(g.x, g.y) < -10;
+      g.vis = Math.max(0, Math.min(1, g.vis + (ok ? 0.5 : -0.7) * dt));
+      if (!ok) {
+        if (g.vis <= 0) {
+          if (g.dead || !FB) { D.splice(i, 1); continue; }
+          const n = spawnDeer();
+          if (n) Object.assign(g, n); else D.splice(i, 1);
+        }
+        continue;
+      }
+      // 游走：沿空地里走，快到边缘就拐回来；时不时停下低头吃草
+      let st = (vnoise(t * 0.25 + g.ph, g.ph, 9) - 0.5) * 2;
+      const L = 24;
+      if (curS(g.x + Math.cos(g.a) * L, g.y + Math.sin(g.a) * L) > -14) {
+        const sl = curS(g.x + Math.cos(g.a - 0.8) * L, g.y + Math.sin(g.a - 0.8) * L);
+        const sr = curS(g.x + Math.cos(g.a + 0.8) * L, g.y + Math.sin(g.a + 0.8) * L);
+        st += (sr < sl ? 1 : -1) * 3.2;
+      }
+      if (g.rest > 0) g.rest -= dt; else if (Math.random() < 0.12 * dt) g.rest = 3 + Math.random() * 6;
+      const tv = g.rest > 0 ? 0 : 13;
+      { const cu = curJS(); if (cu && cu.sp > 200) { const dx = g.x - cu.x, dy = g.y - cu.y; if (Math.hypot(dx, dy) < 140) { st += cAng(g.a, Math.atan2(dy, dx)) * 1.5 * cu.amt; g.rest = 0; } } }   // 光标快速逼近：鹿转身走开
+      g.a += Math.max(-1, Math.min(1, st)) * 1.4 * dt;
+      g.v += (tv - g.v) * Math.min(1, dt * 1.5);
+      g.x += Math.cos(g.a) * g.v * dt; g.y += Math.sin(g.a) * g.v * dt;
+    }
+    this.objects = this.life.objects().concat(D.filter(g => g.vis > 0.01).map(g => [g.x, g.y, g.a, 1 + Math.min(g.vis, 1) * 0.99]));
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

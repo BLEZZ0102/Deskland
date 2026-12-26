@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Floating Isles</title>
+<!-- 浮空岛（自制）：侧看云雾里的悬浮山，每一簇图标下面是一座长满草和蕨的浮空岩岛，底下倒挂着长长的钟乳石和树根；
+     离得近的两座岛之间挂粗藤（三股绞成）（很近就搭一座索桥），离得远就不连；瀑布从岛底落下、散成水雾；远处几层越来越淡的小岛，雾带慢慢飘；
+     鸟群和长尾滑翔兽在岛间飞；夜里有星星、月亮，植物、藤蔓和飘浮的种子发出青色和品红色的光，水母似的光精灵出来 -->
+</head>
+<body>
+<script src="scape-life.js"></script>
+<script>
+// 光标（scape-core 提供 SCAPE_CURSOR）：速度 px/s、活跃度 0..1；关闭光标效果时返回 null
+const curJS = (ch = 'life') => { const c = window.SCAPE_CURSOR, k = c && c.k ? c.k(ch) : 0; return k > 0.05 ? { x: c.x + c.vx * 0.05, y: c.y + c.vy * 0.05, sp: Math.hypot(c.vx, c.vy), act: k, amt: c.amt ? Math.max(0.3, c.amt()) : 1 } : null; };   // 外推 0.05s 抵消延迟；amt 强度同时放大反应速度   // 按通道取光标：life 生灵 / push 推开 / ripple 水波
+const cAng = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+// 把 life 里的生灵从快速移动的光标旁赶开：转向 + 临时加速（k 越大越敏感）
+function scatterLife(life, dt, R, spd, k) {
+  const cu = curJS(); if (!cu || cu.sp < 120) return;
+  const f = Math.min(1, cu.sp / 800) * k;
+  for (const g of life.agents) {
+    const dx = g.x - cu.x, dy = g.y - cu.y, d = Math.hypot(dx, dy);
+    if (d > R || g.vis < 0.3) continue;
+    g.a += cAng(g.a, Math.atan2(dy, dx)) * Math.min(1, dt * 5 * cu.amt * f);                    // 转向：带强度的指数平滑，不瞬间掉头
+    g.v += (Math.max(g.v, spd * (1 + 0.8 * f)) - g.v) * Math.min(1, dt * 7 * cu.amt);       // 加速约 0.15s 内到位（回落由 life 引擎 ~1s 缓出）
+  }
+}
+window.SCAPE = {
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
+  cursor: true,                  // 光标互动
+  cursorFx: { push: ['云雾分开', 'Mist parts', '光标掠过时云雾和飘浮的种子被推开', 'Mist and drifting seeds part around the cursor'], life: ['飞行生物会躲开', 'Fliers veer away', '鸟和滑翔兽被光标赶开', 'Birds and gliders veer away from the cursor'] },
+  bg: '#bfe0de',
+  defaults: { cursor: 1, sigma: 58, warp: 30, depth: 1, vines: 1, falls: 0.5, fliers: 1 },
+  uni: ['depth', 'falls', '_nv', 'vines', '_nf'],
+  glsl: `
+#define DEPTH uP[0]
+#define FALLS uP[1]
+#define NV uP[2]
+#define VINES uP[3]
+#define NF uP[4]
+float cSp() { return clamp(length(uCur.zw) / 800.0, 0.0, 1.0); }            // 光标速度 0..1
+vec3 skyCol(vec2 p) {
+  float t = clamp(p.y / uRes.y, 0.0, 1.0);
+  vec3 c = mix(vec3(0.78, 0.91, 0.94), vec3(0.62, 0.80, 0.83), t);
+  c = mix(c, vec3(0.90, 0.93, 0.88), ss(0.62, 1.0, t) * 0.55);          // 低处泛一点暖白
+  return c;
+}
+float sd(vec2 q) { return field(q) + (N(q, 120.0).g - 0.5) * 14.0; }
+float fiSmin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+float fiLobe(vec2 q, vec2 c, vec2 r) { return (length((q - c) / r) - 1.0) * min(r.x, r.y); }
+float fiCap(vec2 p, vec2 a, vec2 b, float r0, float r1) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h) - mix(r0, r1, h);
+}
+// 远处的悬浮岩：几个圆钝的岩块并在一起，边缘被风蚀得参差，下面挂几根粗细不一的岩尖，顶上高低不平、长着几丛树。
+// 返回 (距离, 顶面往下多深, 沿厚度的位置 0..1)
+vec3 farIsle(vec2 p, float layer) {
+  float sc = 360.0 - layer * 80.0;
+  float c0 = floor(p.x / sc);
+  vec3 best = vec3(1e9, 0.0, 0.0);
+  for (int i = -1; i <= 1; i++) {
+    float cc = c0 + float(i);
+    vec2 id = vec2(cc, layer * 7.0);
+    if (hash2(id) > 0.5) continue;
+    float cx = (cc + 0.5) * sc + (hash2(id + 3.0) - 0.5) * sc * 0.5;
+    float cy = uRes.y * (0.14 + 0.58 * hash2(id + 5.0));
+    float h7 = hash2(id + 7.0), h11 = hash2(id + 11.0), h13 = hash2(id + 13.0), h17 = hash2(id + 17.0);
+    float w = sc * (0.11 + 0.2 * h7 * h7 + 0.04 * h11);
+    float th = w * (0.5 + 0.55 * h11);
+    vec2 q = p - vec2(cx, cy);
+    if (abs(q.x) > w * 1.9 || q.y < -w * 0.7 || q.y > th * 3.2 + 40.0) continue;
+    float sx = h13 < 0.5 ? -1.0 : 1.0;
+    float nx = N(vec2(p.x, layer * 50.0), 40.0).r - 0.5;
+    float ty = -th * 0.16 * (1.0 - min(1.0, q.x * q.x / (w * w))) + nx * th * 0.35;
+    float body = fiLobe(q, vec2(0.0, th * 0.12), vec2(w, th * 0.8));
+    body = fiSmin(body, fiLobe(q, vec2(-sx * w * 0.5, th * 0.4), vec2(w * 0.62, th * 0.9)), w * 0.3);
+    body = fiSmin(body, fiLobe(q, vec2(sx * w * 0.38, th * 0.62), vec2(w * 0.5, th * (0.8 + 0.5 * h17))), w * 0.25);
+    body = fiSmin(body, fiLobe(q, vec2((h17 - 0.5) * w * 0.6, th * 1.1), vec2(w * 0.3, th * 0.8)), w * 0.25);
+    for (int j = 0; j < 3; j++) {                                  // 倒挂的岩尖
+      float fj = float(j);
+      float hs = hash2(id + 20.0 + fj), hs2 = hash2(id + 30.0 + fj);
+      float x0 = (hs - 0.5) * w * 1.1;
+      vec2 s0 = vec2(x0, th * 0.4);
+      vec2 s1 = vec2(x0 + (hs2 - 0.5) * w * 0.4, th * (1.2 + 1.3 * hs2 * hs));
+      body = fiSmin(body, fiCap(q, s0, s1, w * (0.06 + 0.1 * hs2), 0.7), 4.0);
+    }
+    body += (N(vec2(p.x + layer * 31.0, p.y), 13.0).g - 0.5) * 7.0 + (N(vec2(p.x, p.y + layer * 17.0), 34.0).b - 0.5) * 9.0;   // 风蚀的毛边
+    float d = max(body, ty - q.y);
+    for (int j = 0; j < 5; j++) {                                  // 顶上的树丛
+      float fj = float(j);
+      float ht = hash2(id + 40.0 + fj), ht2 = hash2(id + 50.0 + fj);
+      float tx = (ht - 0.5) * w * 1.7;
+      if (abs(tx) > w * 0.85) continue;
+      float tyj = -th * 0.16 * (1.0 - min(1.0, tx * tx / (w * w))) + (N(vec2(cx + tx, layer * 50.0), 40.0).r - 0.5) * th * 0.35;
+      float r = (2.0 + 3.5 * ht2) * (0.8 + 0.3 * (1.0 - layer * 0.25));
+      float tr = length(q - vec2(tx, tyj - r * 0.3)) - r + (N(p, 7.0).r - 0.5) * 3.5;
+      d = min(d, tr);
+    }
+    if (d < best.x) best = vec3(d, q.y - ty, clamp(q.y / (th * 2.0), 0.0, 1.0));
+  }
+  return best;
+}
+// 岛的岩石部分：往下越收越窄，沿 x 的噪声决定哪里长出长长的钟乳石
+float rockD(vec2 p) {
+  // 平滑地往下收成倒立的山形；只用很低频的噪声，避免每一列各收各的变成"梳子"
+  float D = 420.0 * DEPTH, best = 1e9;
+  float rg = 1.0 - abs(N(vec2(p.x, 3.0), 230.0).r - 0.5) * 2.0;
+  rg = pow(rg, 7.0);                                                    // 偶尔几处收得慢：垂下一根宽宽的岩尖
+  float k0 = (0.26 + 0.14 * N(vec2(p.x, 9.0), 520.0).g) * (1.0 - 0.45 * rg) / max(DEPTH, 0.3);   // 场在岛内大约 -90 就饱和，收得慢才有 150~250px 深的岩体
+  for (int k = 0; k < 20; k++) {
+    float t = float(k) / 19.0 * D;
+    vec2 q = p - vec2(0.0, t);
+    best = min(best, field(q) + t * k0);                              // 场本身平滑；噪声放到循环外，免得被往下拉成一条条竖线
+  }
+  return best + (N(p, 110.0).g - 0.5) * 22.0 + (N(p, 36.0).b - 0.5) * 10.0;                            // 边缘风化的毛糙
+}
+// 岛顶上长出来的植物：蕨、草丛、小树、发光的球茎花
+vec3 plantAt(vec2 p, vec3 col, inout float glow, inout float cov) {
+  float cw = 24.0, c0 = floor(p.x / cw);
+  for (int i = -1; i <= 1; i++) {
+    float cell = c0 + float(i);
+    float h = hash2(vec2(cell, 21.0));
+    if (h > 0.62) continue;
+    float cx = (cell + 0.5) * cw + (hash2(vec2(cell, 22.0)) - 0.5) * 10.0;
+    float yb = -1.0;
+    for (int k = 0; k < 13; k++) {
+      float y = p.y + float(k) * 4.0;
+      if (sd(vec2(cx, y)) < 0.0) { yb = y; break; }
+    }
+    if (yb < 0.0) continue;
+    vec2 q = p - vec2(cx, yb + 2.0);
+    float ty = hash2(vec2(cell, 23.0)), h2 = hash2(vec2(cell, 24.0));
+    vec3 lc = mix(vec3(0.26, 0.50, 0.26), vec3(0.42, 0.68, 0.32), h2);
+    if (ty < 0.28) {                                              // 蕨：几片弯弯的叶
+      float d = 1e9;
+      for (int j = 0; j < 5; j++) {
+        float a = -1.5708 + (float(j) - 2.0) * 0.5 + (h2 - 0.5) * 0.3;
+        float L = 13.0 + 9.0 * hash2(vec2(cell, float(j)));
+        vec2 e = vec2(cos(a), sin(a)), m = e * L * 0.55, tip = e * L + vec2(sign(e.x + 0.001) * L * 0.25, L * 0.22);
+        float tt = clamp(length(q) / L, 0.0, 1.0);
+        d = min(d, min(segD(q, vec2(0.0), m), segD(q, m, tip)) - mix(1.5, 0.35, tt));
+      }
+      float a = ss(0.5, -0.5, d);
+      col = mix(col, lc * (0.9 + 0.25 * ss(0.0, -14.0, q.y)), a); cov = max(cov, a);
+    } else if (ty < 0.52) {                                       // 草丛
+      float d = 1e9;
+      for (int j = 0; j < 6; j++) {
+        float a = -1.5708 + (float(j) - 2.5) * 0.28;
+        float L = 8.0 + 9.0 * hash2(vec2(cell, float(j) + 5.0));
+        vec2 tip = vec2(cos(a), sin(a)) * L + vec2(sin(a * 3.0) * 3.0, L * 0.12);
+        d = min(d, segD(q, vec2(0.0), tip) - mix(0.9, 0.2, clamp(length(q) / L, 0.0, 1.0)));
+      }
+      float a = ss(0.5, -0.4, d);
+      col = mix(col, lc * 1.05, a); cov = max(cov, a);
+    } else if (ty < 0.76) {                                       // 小树：细干 + 几团树冠
+      float H = 15.0 + 9.0 * h2;
+      float lean = (h2 - 0.5) * 8.0;
+      float tr = segD(q, vec2(0.0), vec2(lean, -H)) - mix(1.3, 0.6, clamp(-q.y / H, 0.0, 1.0));
+      vec2 cp = q - vec2(lean, -H - 3.0);
+      float cr = min(length(cp) - 7.5, min(length(cp - vec2(-6.0, 3.5)) - 5.0, length(cp - vec2(6.5, 3.0)) - 5.5));
+      float a = ss(0.5, -0.5, tr);
+      col = mix(col, vec3(0.34, 0.26, 0.18), a);
+      float ac = ss(0.5, -0.5, cr);
+      vec3 cc = mix(lc, vec3(0.50, 0.74, 0.34), ss(0.5, -0.5, -cp.y - 2.0 + N(p, 9.0).r * 5.0) * 0.6);
+      col = mix(col, cc * (0.9 + 0.2 * N(p, 6.0).g), ac);
+      cov = max(cov, max(a, ac));
+      // 树冠上的发光果
+      vec2 fp = cp - vec2(-2.5 + 5.0 * h2, 1.0 + 3.0 * h2);
+      float fd = length(fp) - 1.5;
+      vec3 fcol = h2 < 0.5 ? vec3(1.0, 0.78, 0.45) : vec3(0.55, 1.0, 0.98);
+      float fa = ss(0.5, -0.5, fd);
+      col = mix(col, fcol, fa); glow = max(glow, fa * 0.9);
+    } else {                                                      // 球茎花：弯弯的茎顶着发光的苞
+      float side = h2 < 0.5 ? -1.0 : 1.0;
+      float H = 14.0 + 10.0 * h2;
+      vec2 top = vec2(side * (3.0 + 4.0 * h2), -H);
+      vec2 mid = vec2(side * -2.0, -H * 0.5);
+      float st = min(segD(q, vec2(0.0), mid), segD(q, mid, top)) - 0.55;
+      float lf = min(length((q - vec2(side * 4.0, -4.0)) * vec2(0.45, 1.0)) - 2.6, length((q - vec2(-side * 4.0, -6.0)) * vec2(0.45, 1.0)) - 2.4);
+      col = mix(col, lc * 0.9, max(ss(0.5, -0.5, st), ss(0.5, -0.5, lf)));
+      vec2 bp = q - top;
+      float bd = length(bp * vec2(1.0, 0.8)) - 3.4;
+      vec3 bc = hash2(vec2(cell, 25.0)) < 0.6 ? vec3(0.45, 0.98, 0.98) : vec3(0.78, 0.58, 1.0);
+      bc = mix(bc, vec3(1.0), ss(2.0, 0.0, length(bp)) * 0.5);
+      float ba = ss(0.5, -0.5, bd);
+      col = mix(col, bc, ba);
+      cov = max(cov, max(max(ss(0.5, -0.5, st), ss(0.5, -0.5, lf)), ba)); glow = max(glow, ba);
+    }
+  }
+  return col;
+}
+// 岩面着色：g 是外向梯度（当伪法线），dIn 在岩里多深，sb 在岛底之下多深，dT 在岛顶面之下多深；光从左上来
+vec3 rockShade(vec2 p, vec2 g, float dIn, float sb, float dT, inout float glow, out float dfo) {
+  float gl = length(g);
+  vec2 n = g / max(gl, 0.001);
+  float w = clamp(gl * 1.5, 0.0, 1.0) * ss(80.0, 0.0, dIn);          // 越靠边法线越有意义
+  vec2 bump = (N(p, 90.0).rg - 0.5) * 1.3;                            // 大块的起伏，让大面不平板
+  vec3 n3 = normalize(vec3(n * 0.9 * w + bump * 0.18, 0.55));
+  float diff = max(dot(n3, vec3(-0.492, -0.640, 0.595)), 0.0);
+  dfo = diff;
+  float big = N(p, 380.0).r, big2 = N(p + 90.0, 210.0).g;              // 大尺度色调：暖褐 / 青灰
+  // 色调变化要很柔：暖褐为主，只轻轻偏一点灰（之前对比太大，看起来像迷彩斑块）
+  vec3 alb = mix(vec3(0.56, 0.48, 0.40), vec3(0.64, 0.53, 0.42), ss(0.15, 0.85, big));
+  alb = mix(alb, vec3(0.52, 0.51, 0.50), ss(0.4, 0.9, big2) * 0.22);
+  alb *= 0.88 + 0.24 * N(p * vec2(1.0, 0.2), 60.0).r;                  // 竖向的岩柱纹
+  alb *= 0.97 + 0.06 * N(p, 9.0).g;
+  // 岩层：一级一级的台阶，台阶上沿受光、下沿落影
+  float yy = p.y + (N(vec2(p.x, 0.0), 180.0).g - 0.5) * 34.0 + (N(p, 50.0).b - 0.5) * 9.0;
+  float ly = yy / 19.0, lf = fract(ly);
+  float lam = ss(0.25, 0.6, N(p * vec2(0.6, 1.0), 95.0).a);
+  alb *= 0.95 + 0.1 * hash2(vec2(floor(ly), 4.0));
+  float lit = ss(0.0, 0.08, lf) * ss(0.3, 0.1, lf);
+  float shd = ss(0.78, 0.97, lf);
+  float sh = 0.50 + 0.62 * diff;
+  sh *= 1.0 + 0.22 * lit * lam - 0.30 * shd * lam;
+  float ck = abs(N(p * vec2(1.0, 0.3), 46.0).a - 0.5);                 // 岩缝：窄而深，周围有一圈环境遮蔽
+  sh *= 1.0 - 0.12 * ss(0.07, 0.0, ck) - 0.12 * ss(0.015, 0.0, ck);
+  sh *= 1.0 - 0.05 * ss(0.62, 0.85, N(p, 40.0).b);
+  sh *= mix(1.0, 0.5, ss(8.0, 230.0, sb));                            // 越往下越暗
+  sh *= 1.0 - 0.4 * ss(36.0, 14.0, dT);                               // 草檐下面的阴影
+  vec3 c = alb * sh;
+  c *= mix(vec3(0.86, 0.92, 1.08), vec3(1.10, 1.03, 0.92), diff);      // 受光偏暖，背光偏冷
+  float rim = ss(7.0, 0.0, dIn) * max(dot(n, vec2(-0.62, -0.78)), 0.0) * w;
+  c += vec3(0.85, 0.78, 0.60) * 0.16 * rim;                           // 左上边缘的亮边
+  // 青苔：顺着岩面往下垂的条纹，主要在顶面附近
+  float mo = ss(0.55, 0.75, N(p * vec2(1.0, 0.3), 56.0).r) * ss(110.0, 24.0, dT);
+  vec3 mc = mix(vec3(0.25, 0.44, 0.22), vec3(0.42, 0.60, 0.28), N(p, 22.0).b) * (0.55 + 0.55 * diff);
+  c = mix(c, mc, mo * 0.8);
+  c = mix(c, vec3(0.50, 0.62, 0.70), ss(40.0, 260.0, sb) * 0.22);      // 底下罩在雾里
+  // 苔上零星的发光小点（夜里才亮）
+  vec2 gc = floor(p / 9.0);
+  vec2 gp = (gc + 0.3 + 0.4 * vec2(hash2(gc + 1.0), hash2(gc + 2.0))) * 9.0;
+  glow = max(glow, ss(1.5, 0.5, length(p - gp)) * step(hash2(gc + 7.0), 0.1) * step(0.45, mo));
+  return c;
+}
+vec4 scene(vec2 p) {
+  vec3 col = skyCol(p);
+  float near = 0.0, glow = 0.0;
+  // 远景三层：先画最远的，越远越淡越偏蓝，有的半截藏在雾里
+  vec3 hz = vec3(0.84, 0.93, 0.95);
+  for (int li = 0; li < 4; li++) {
+    float fl = 3.0 - float(li);
+    vec3 fi = farIsle(p + vec2(fl * 133.0, 0.0), fl);
+    float cov = ss(1.0, -1.0, fi.x);
+    if (cov > 0.0) {
+      float haze = 0.12 + 0.12 * fl;
+      float fm = min(fl, 2.0) * 0.5;
+      vec3 rock = mix(vec3(0.36, 0.46, 0.55), vec3(0.45, 0.57, 0.67), fm);
+      rock *= 0.86 + 0.28 * N(p, 26.0).r;
+      rock *= 0.92 + 0.12 * sin(p.y * 0.5 + N(p, 40.0).g * 5.0);
+      vec3 grass = mix(vec3(0.32, 0.54, 0.46), vec3(0.40, 0.58, 0.62), fm);
+      grass *= 0.9 + 0.2 * N(p, 9.0).g;
+      vec3 c = mix(rock, grass, ss(14.0, 4.0, fi.y));
+      c = mix(c, hz, haze + 0.2 * fi.z);
+      float ms = ss(0.5, 0.8, N(vec2(p.x * 0.5 + fl * 77.0, p.y * 1.8), 240.0).r) * 0.4;
+      c = mix(c, hz, ms * (0.3 + 0.5 * fi.z));
+      col = mix(col, c, cov);
+    }
+    // 层与层之间的一层薄雾，越远越厚，让远岛有空气感
+    float hb = exp(-pow((p.y - uRes.y * (0.26 + 0.12 * float(li))) / (64.0 + 18.0 * float(li)), 2.0));
+    col = mix(col, hz, hb * 0.2 * (0.4 + 0.9 * N(vec2(p.x + float(li) * 140.0, p.y * 0.6), 360.0).r));
+  }
+  float s = sd(p);
+  float r = rockD(p);
+  // 倒挂的岩石：伪法线 + 左上光 + 岩层台阶 + 缝隙遮蔽，往下收成暗色的尖
+  if (r < 1.0 && s >= -1.0) {
+    float cv = ss(1.0, -1.0, r);
+    vec2 gr = vec2(rockD(p + vec2(3.0, 0.0)) - r, rockD(p + vec2(0.0, 3.0)) - r) / 3.0;
+    float df;
+    vec3 rock = rockShade(p, gr, -r, s, 90.0, glow, df);
+    col = mix(col, rock, cv);
+    near = max(near, cv);
+  }
+  // 倒挂的树根：只有零星几条，粗细长短不一，弯弯曲曲
+  {
+    float cw = 46.0, c0 = floor(p.x / cw);
+    for (int i = -1; i <= 1; i++) {
+      float cell = c0 + float(i);
+      float h = hash2(vec2(cell, 1.0));
+      if (h > 0.045) continue;
+      float x0 = (cell + 0.5) * cw + (hash2(vec2(cell, 2.0)) - 0.5) * 30.0;
+      if (abs(p.x - x0) > 14.0 || r < 0.0 || s < 0.0) continue;
+      float len = 16.0 + 64.0 * hash2(vec2(cell, 3.0)) * hash2(vec2(cell, 4.0));
+      float dy = r * 1.3;
+      if (dy < len && rockD(vec2(x0, p.y - r * 1.4 - 2.0)) < 1.0) {
+        float tt = dy / len, bend = (hash2(vec2(cell, 5.0)) - 0.5) * 26.0;
+        float x = x0 + sin(dy * 0.07 + h * 40.0) * 2.4 + bend * tt * tt;
+        float w = (1.0 + 2.2 * hash2(vec2(cell, 6.0))) * (1.0 - tt) + 0.4;
+        float a = ss(w + 0.5, w - 0.3, abs(p.x - x)) * ss(len, len * 0.55, dy) * (1.0 - 0.4 * tt);
+        vec3 rc = mix(vec3(0.33, 0.26, 0.18), vec3(0.30, 0.46, 0.22), ss(0.2, 1.0, tt) * hash2(vec2(cell, 7.0)));
+        rc *= (0.85 + 0.3 * N(p, 7.0).g) * mix(1.0, 0.6, ss(8.0, 80.0, s));
+        col = mix(col, rc, a);
+        near = max(near, a);
+      }
+    }
+  }
+  // 岛面：顶上一圈草（带受光的亮边），下面是岩壁
+  if (s < 1.0) {
+    float dT = 90.0, sp = s;                                            // 往上找顶面，量出在顶面之下多深
+    for (int k = 1; k < 9; k++) {
+      float sk = sd(p - vec2(0.0, float(k) * 10.0));
+      if (sk > 0.0) { dT = (float(k - 1) + clamp(-sp / max(sk - sp, 0.001), 0.0, 1.0)) * 10.0; break; }
+      sp = sk;
+    }
+    if (s > 0.0) dT = 0.0;
+    vec2 gs = vec2(sd(p + vec2(3.0, 0.0)) - s, sd(p + vec2(0.0, 3.0)) - s) / 3.0;
+    float df;
+    vec3 face = rockShade(p, gs, -s, 0.0, dT, glow, df);
+    float capT = 9.0 + 9.0 * N(p, 60.0).r;
+    float extra = (2.0 + 10.0 * N(vec2(p.x, 7.0), 14.0).r + 6.0 * pow(N(vec2(p.x, 9.0), 6.0).g, 2.0)) * ss(0.36, 0.55, N(vec2(p.x, 5.0), 18.0).b);   // 草檐往下垂的长短随 x 变
+    float cap = ss(capT + extra + 1.5, capT + extra - 1.5, dT);
+    float gsl = length(gs);
+    cap = max(cap, ss(-0.15, -0.55, gs.y / max(gsl, 0.001)) * ss(0.2, 0.5, gsl) * ss(capT + 4.0, capT - 2.0, -s));   // 朝上的斜面也盖一层草
+    vec3 g = mix(vec3(0.40, 0.64, 0.28), vec3(0.60, 0.80, 0.34), N(p, 140.0).r);
+    g = mix(g, vec3(0.30, 0.56, 0.34), ss(0.55, 0.8, N(p + 50.0, 260.0).g) * 0.5);   // 大块的色调变化
+    g *= 0.88 + 0.24 * N(p, 16.0).g;
+    g *= 0.8 + 0.3 * ss(capT + extra, 0.0, dT);
+    g = mix(g, vec3(0.78, 0.92, 0.44), max(ss(5.0, 0.0, dT), ss(5.0, 0.0, -s) * cap) * 0.55);        // 顶沿受光的亮草边
+    g *= 0.82 + 0.3 * df;
+    g *= 1.0 - 0.3 * ss(capT * 0.6, capT + extra, dT) * 0.6;          // 草檐下缘略暗
+    vec3 top = mix(face, g, cap);
+    col = mix(col, top, ss(1.0, -1.0, s));
+    near = max(near, ss(1.0, -1.0, s));
+    vec2 c = floor(p / 16.0), cp = (c + 0.5) * 16.0;
+    if (hash2(c + 3.0) < 0.1 && sd(cp - vec2(0.0, 22.0)) > -4.0 && sd(cp) < -2.0) {
+      float d = length(p - cp) - 2.2;
+      vec3 fc = hash2(c) < 0.5 ? vec3(1.0, 0.80, 0.55) : vec3(0.55, 0.95, 0.95);
+      col = mix(col, fc, ss(0.6, -0.6, d));
+      glow = max(glow, ss(0.6, -0.6, d));
+    }
+  }
+  // 岛顶外沿：草尖和成片的植物，从轮廓线往上长
+  if (s > 0.0 && s < 44.0) {
+    if (s < 15.0) {
+      float bc = floor(p.x / 3.0), bh = hash2(vec2(bc, 31.0));
+      float len = 5.0 + 10.0 * hash2(vec2(bc, 32.0));
+      if (bh < 0.8 && s < len && sd(p + vec2(0.0, s + 3.0)) < 0.0) {
+        float x = (bc + 0.5) * 3.0 + sin(s * 0.2 + bh * 9.0) * 1.2 * s / len;
+        float a = ss(0.9 * (1.0 - s / len) + 0.3, 0.0, abs(p.x - x));
+        vec3 gc = mix(vec3(0.36, 0.62, 0.28), vec3(0.58, 0.80, 0.36), hash2(vec2(bc, 33.0)));
+        col = mix(col, gc * (0.85 + 0.3 * ss(15.0, 0.0, s)), a); near = max(near, a);
+      }
+    }
+    float cov = 0.0;
+    col = plantAt(p, col, glow, cov);
+    near = max(near, cov);
+  }
+  col *= 1.0 + grain(p) * 0.025;
+  return vec4(col, step(0.5, near) * 0.55 + clamp(glow, 0.0, 1.0) * 0.45);
+}
+
+vec3 nt(vec3 c) { return mix(c, c * vec3(0.20, 0.27, 0.48), uNight); }       // 夜里把物体颜色压暗压蓝
+float gAt(vec2 p) {
+  ivec2 ip = ivec2(clamp(p.x * uScale, 0.0, uRes.x * uScale - 1.0), clamp((uRes.y - p.y) * uScale, 0.0, uRes.y * uScale - 1.0));
+  float a = texelFetch(uStatic, ip, 0).a;
+  float nr = a > 0.5 ? 1.0 : 0.0;
+  return (a - 0.55 * nr) / 0.45;
+}
+float nrAt(vec2 p) {
+  ivec2 ip = ivec2(clamp(p.x * uScale, 0.0, uRes.x * uScale - 1.0), clamp((uRes.y - p.y) * uScale, 0.0, uRes.y * uScale - 1.0));
+  return texelFetch(uStatic, ip, 0).a > 0.5 ? 1.0 : 0.0;
+}
+vec3 nightSky(vec2 p) {
+  float t = clamp(p.y / uRes.y, 0.0, 1.0);
+  vec3 c = mix(vec3(0.02, 0.03, 0.11), vec3(0.08, 0.10, 0.27), ss(0.0, 0.85, t));
+  c += vec3(0.10, 0.07, 0.20) * 0.5 * ss(0.5, 1.0, t);   // 地平线一点蓝紫
+  float au = N(vec2(p.x * 0.5 + p.y * 0.25, p.y * 0.8), 520.0).r;
+  c += vec3(0.03, 0.06, 0.14) * ss(0.5, 0.85, au) * 0.6 * ss(0.9, 0.2, t);      // 极淡的冷色云带
+  vec2 mc = vec2(uRes.x * 0.76, uRes.y * 0.2 + uSafe.x * 0.3);
+  float md = length(p - mc);
+  c += vec3(0.50, 0.62, 0.85) * 0.2 * exp(-md * md / 14000.0);
+  vec3 mcol = vec3(0.86, 0.91, 0.98) * (0.92 + 0.08 * N(p - mc, 16.0).r) * (1.0 - 0.1 * ss(0.55, 0.7, N(p - mc, 12.0).g));
+  c = mix(c, mcol, ss(24.0, 22.0, md));
+  return c;
+}
+float starField(vec2 p) {
+  vec2 g = floor(p / 7.0);
+  float h = hash2(g), s = 0.0;
+  if (h > 0.985) {
+    vec2 c = (g + 0.25 + 0.5 * vec2(hash2(g + 1.0), hash2(g + 2.0))) * 7.0;
+    s += ss(1.4, 0.1, length(p - c)) * (0.45 + 0.55 * sin(uTime * (1.0 + h * 3.0) + h * 80.0));
+  }
+  vec2 g2 = floor(p / 37.0);
+  float h2 = hash2(g2 + 9.0);
+  if (h2 > 0.55) {
+    vec2 c2 = (g2 + 0.3 + 0.4 * vec2(hash2(g2 + 4.0), hash2(g2 + 5.0))) * 37.0, d = p - c2;
+    float tw = 0.6 + 0.4 * sin(uTime * 1.3 + h2 * 50.0);
+    s += (exp(-dot(d, d) / 2.2) + 0.35 * (exp(-abs(d.x) * 0.45 - d.y * d.y * 1.5) + exp(-abs(d.y) * 0.45 - d.x * d.x * 1.5))) * tw;
+  }
+  return s;
+}
+float triD(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2, v0 = p - p0, v1 = p - p1, v2 = p - p2;
+  vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+float vineY(vec4 v, float u, float k) {
+  vec2 a = v.xy, b = v.zw;
+  float L = length(b - a);
+  float sagA = L < 150.0 ? L * 0.05 : L * 0.17;
+  return mix(a.y, b.y, u) + sagA * 4.0 * u * (1.0 - u) * (1.0 + 0.05 * sin(uTime * 0.8 - a.x * 0.005 + k * 0.2)) + 1.6 * sin(uTime * 1.1 + u * 7.0 - a.x * 0.006 + k * 0.3) * sin(3.14159 * u);   // 相位沿 x 传播：整片藤蔓随同一阵风起伏，不各摆各的
+}
+// 叶子：椭圆，跟着风微微摆
+vec3 leafAt(vec2 p, vec3 col, vec2 c, float ang, float sz, float hh, inout vec3 em) {
+  vec2 lp = rot(p - c, -ang);
+  float d = length(lp * vec2(1.0 / (sz * 1.8), 1.0 / sz)) - 1.0;
+  if (d > 0.4) return col;
+  vec3 lc = mix(vec3(0.28, 0.54, 0.26), vec3(0.52, 0.76, 0.34), hh);
+  lc *= 0.85 + 0.25 * ss(-0.5, 0.5, -lp.y);
+  float a = ss(0.25, -0.2, d);
+  em += vec3(0.1, 0.55, 0.45) * a * 0.05;
+  return mix(col, nt(lc), a);
+}
+// 垂下的细藤上 tt(0..1) 处的位置：往一侧弯，随风摆
+vec2 hangPt(float xj, float cyj, float len, float hj, float tt) {
+  float dy = len * tt;
+  return vec2(xj + (hj - 0.5) * 12.0 * tt * tt + sin(uTime * 1.3 - xj * 0.006 + hj * 3.0 + dy * 0.07) * (0.5 + dy * 0.035), cyj + dy);
+}
+// 藤蔓 / 索桥
+vec3 vine(vec2 p, vec3 col, vec4 v, float k, inout vec3 em) {
+  vec2 a = v.xy, b = v.zw;
+  if (p.x < a.x - 18.0 || p.x > b.x + 18.0) return col;
+  float Lx = max(b.x - a.x, 8.0), L = length(b - a);
+  float u = clamp((p.x - a.x) / Lx, 0.0, 1.0);
+  float cy = vineY(v, u, k);
+  if (p.y < min(a.y, b.y) - 34.0 || p.y > max(a.y, b.y) + L * 0.2 + 70.0) return col;
+  float inside = step(a.x - 2.0, p.x) * step(p.x, b.x + 2.0);
+  if (L < 150.0) {                                           // 很近：搭一座索桥
+    float dy = p.y - cy;
+    float pu = (p.x - a.x) / 6.0, pi = floor(pu), pf = fract(pu);
+    float plank = ss(0.1, 0.22, pf) * ss(0.95, 0.83, pf) * ss(-1.6, -0.8, dy) * ss(1.9, 1.1, dy) * inside;
+    vec3 wood = mix(vec3(0.50, 0.36, 0.22), vec3(0.64, 0.48, 0.30), hash2(vec2(pi, k)));
+    col = mix(col, nt(wood), plank);
+    float rope = ss(1.4, 0.4, abs(dy - 3.2)) * inside;                    // 底下的承重绳
+    col = mix(col, nt(vec3(0.36, 0.28, 0.18)), rope * 0.9);
+    float cyh = vineY(v, u, k) - 13.0;                                    // 扶手绳
+    float hr = ss(1.3, 0.4, abs(p.y - cyh)) * inside;
+    col = mix(col, nt(vec3(0.34, 0.30, 0.18)), hr * 0.9);
+    float post = ss(0.8, 0.2, abs(fract((p.x - a.x) / 18.0 + 0.5) - 0.5) * 18.0) * step(cyh, p.y) * step(p.y, cy) * inside;
+    col = mix(col, nt(vec3(0.36, 0.28, 0.18)), post * 0.8);
+    float endp = step(abs(p.x - a.x), 1.8) + step(abs(p.x - b.x), 1.8);
+    col = mix(col, nt(vec3(0.38, 0.28, 0.18)), min(endp, 1.0) * step(cy - 20.0, p.y) * step(p.y, cy + 10.0));
+    // 扶手上挂的叶子和小灯
+    float lu = floor((p.x - a.x) / 22.0);
+    float hl = hash2(vec2(lu, k));
+    vec2 lc = vec2(a.x + (lu + 0.5) * 22.0, vineY(v, clamp((a.x + (lu + 0.5) * 22.0 - a.x) / Lx, 0.0, 1.0), k) - 13.0);
+    if (lc.x > a.x && lc.x < b.x) {
+      col = leafAt(p, col, lc + vec2(0.0, 3.0), 1.57 + sin(uTime * 1.2 + lu) * 0.3, 2.6, hl, em);
+      if (hl > 0.6) {
+        float bd = length(p - (lc + vec2(1.0, 7.0 + sin(uTime * 1.1 + lu))));
+        col = mix(col, hl > 0.8 ? vec3(1.0, 0.82, 0.5) : vec3(0.6, 1.0, 0.95), ss(1.6, 0.6, bd));
+        em += (hl > 0.8 ? vec3(1.0, 0.72, 0.35) : vec3(0.2, 0.85, 0.9)) * (ss(1.8, 0.4, bd) + 0.4 * exp(-bd * bd / 18.0));
+      }
+    }
+    return col;
+  }
+  // 主藤：三股粗细不一的藤绞在一起，沿线有节疤；先画转到背面的，再画朝前的
+  float xr = p.x - a.x;
+  float slp = (vineY(v, clamp((p.x + 3.0 - a.x) / Lx, 0.0, 1.0), k) - cy) / 3.0;
+  float nrm = inversesqrt(1.0 + slp * slp);
+  float amp = 4.2 * (0.75 + 0.4 * sin(xr * 0.021 + k * 2.0)) * (0.4 + 0.6 * sin(3.14159 * u));
+  float ph = xr * 0.17 + k + 0.9 * sin(xr * 0.045 + k * 1.3);
+  float rb = 2.3 * (0.8 + 0.35 * sin(xr * 0.043 + k * 3.1)) * (1.25 - 0.3 * sin(3.14159 * u));
+  rb += 1.2 * ss(0.85, 1.0, sin(xr * 0.061 + k * 2.3));
+  for (int ps = 0; ps < 2; ps++) {
+    for (int j = 0; j < 3; j++) {
+      float fj = float(j);
+      float an = ph + fj * 2.0944;
+      float z = cos(an);
+      if ((z < 0.0) == (ps == 1)) continue;
+      float rj = rb * (0.78 + 0.3 * sin(xr * 0.07 + fj * 2.3 + k)) * (0.9 + 0.1 * z);
+      float cyo = cy + amp * sin(an);
+      float aj = ss(rj + 0.5, rj - 0.4, abs(p.y - cyo) * nrm) * inside;
+      vec3 bark = mix(vec3(0.27, 0.32, 0.17), vec3(0.45, 0.35, 0.21), 0.5 + 0.5 * sin(fj * 2.1 + k));
+      bark *= 0.72 + 0.3 * (z * 0.5 + 0.5);
+      bark *= 0.88 + 0.12 * sin(xr * 0.8 + fj * 2.0);
+      bark *= 1.0 + 0.2 * clamp((cyo - p.y) / max(rj, 0.5), -1.0, 1.0);
+      col = mix(col, nt(bark), aj);
+      em += vec3(0.1, 0.8, 0.7) * aj * 0.025;
+    }
+  }
+  // 垂下的细藤、叶子和苔团：每 17px 一格，查邻格避免被格子切掉
+  float cw = 17.0, ci = floor(xr / cw);
+  for (int j = -1; j <= 1; j++) {
+    float cj = ci + float(j);
+    float hj = hash2(vec2(cj, k)), hj2 = hash2(vec2(cj, k + 3.0)), hj3 = hash2(vec2(cj, k + 7.0));
+    float xj = a.x + (cj + 0.5) * cw + (hj - 0.5) * 9.0;
+    float uj = (xj - a.x) / Lx;
+    if (uj < 0.04 || uj > 0.96) continue;
+    float cyj = vineY(v, uj, k);
+    float sw = sin(uTime * 1.2 - xj * 0.006 + hj * 3.0) * 0.25;
+    if (hj3 > 0.15) {                                            // 主藤上伸出的叶
+      col = leafAt(p, col, vec2(xj + (hj2 - 0.5) * 5.0, cyj - 1.0), (hj3 - 0.55) * 3.0 + sw, 2.0 + 2.8 * hj2, hj2, em);
+      if (hj > 0.5) col = leafAt(p, col, vec2(xj + 4.0, cyj + 1.0), 2.2 + (hj - 0.5) * 2.0 + sw, 1.8 + 2.0 * hj, hj, em);
+    }
+    if (hj2 < 0.35) {                                            // 苔团
+      vec2 mp = p - vec2(xj - 3.0 + 6.0 * hj, cyj + 0.5);
+      float md = length(mp * vec2(0.75, 1.0)) - (2.0 + 2.6 * hj3) + (N(p, 5.0).r - 0.5) * 2.5;
+      float ma = ss(0.5, -0.5, md);
+      col = mix(col, nt(mix(vec3(0.24, 0.42, 0.20), vec3(0.42, 0.62, 0.30), N(p, 4.0).g)), ma);
+      em += vec3(0.1, 0.7, 0.5) * ma * 0.05;
+    }
+    float len = hj > 0.45 ? 5.0 + 48.0 * hj3 * hj3 : 0.0;
+    float dy = p.y - cyj;
+    if (len > 0.0) {
+      if (dy > -1.5 && dy < len + 2.0) {
+        float tt = clamp(dy / len, 0.0, 1.0);
+        float xs = hangPt(xj, cyj, len, hj, tt).x;
+        float wd = mix(0.95, 0.3, tt);
+        float a2 = ss(wd + 0.5, wd - 0.2, abs(p.x - xs)) * ss(len + 1.5, len - 2.0, dy);
+        col = mix(col, nt(vec3(0.30, 0.44, 0.22)), a2 * 0.9);
+        em += vec3(0.1, 0.8, 0.7) * a2 * 0.03;
+      }
+      col = leafAt(p, col, hangPt(xj, cyj, len, hj, 0.35) + vec2(2.0, 0.0), 0.6 + sw + sin(uTime * 1.4 + hj * 9.0) * 0.3, 1.8 + 1.4 * hj2, hj, em);
+      if (len > 24.0) col = leafAt(p, col, hangPt(xj, cyj, len, hj, 0.68) + vec2(-2.0, 0.0), 2.5 + sw, 2.2 + 1.2 * hj3, hj2, em);
+      vec2 tp = hangPt(xj, cyj, len, hj, 1.0);
+      col = leafAt(p, col, tp + vec2(0.0, 2.0), 1.57 + sw, 2.0 + 1.6 * hj2, hj3, em);
+      if (hj > 0.78) {                                           // 末端挂一颗会发光的小果
+        float bd = length(p - tp - vec2(0.0, 5.0));
+        vec3 bc = hj > 0.89 ? vec3(1.0, 0.80, 0.45) : vec3(0.55, 1.0, 0.98);
+        col = mix(col, bc, ss(1.8, 0.8, bd));
+        em += bc * (ss(2.0, 0.4, bd) + 0.5 * exp(-bd * bd / 24.0));
+      }
+    }
+  }
+  return col;
+}
+// 瀑布：从岛底的岩缝流出，一路拉成水丝，最后散成水雾
+vec3 fallObj(vec2 p, vec3 col, vec4 f, inout vec3 em) {
+  float dy = p.y - f.y;
+  if (dy < -8.0 || dy > f.z + 80.0 || abs(p.x - f.x) > 60.0) return col;
+  float t = clamp(dy / f.z, 0.0, 1.0);
+  float dr = sin(dy * 0.035 + f.w) * 1.6 + t * t * 8.0 * sin(f.w * 3.0);
+  float x = f.x + dr;
+  float w = 1.8 + 4.2 * pow(t, 1.3);
+  vec3 wc = nt(vec3(0.86, 0.96, 1.0));
+  float fl = 0.7 + 0.5 * N(vec2(p.x * 3.0, dy - uTime * 140.0), 36.0).r;
+  float brk = N(vec2(p.x * 2.5, dy * 0.8 - uTime * 130.0), 30.0).g;
+  float keep = mix(1.0, ss(0.35, 0.65, brk), ss(0.3, 0.9, t));
+  float fm = ss(-16.0, -2.0, field(p));                         // 岛长到瀑布上就消掉
+  float lf = ss(8.0, 70.0, f.z);                                // 瀑布刚长出 / 缩回时整体淡掉（长度由脚本平滑变化）
+  float a = ss(w, w * 0.35, abs(p.x - x)) * ss(-6.0, 8.0, dy) * fl * keep * (1.0 - ss(0.5, 0.98, t)) * 0.9 * fm * lf;   // 水柱往下渐渐变细变淡，没有硬截断
+  col = mix(col, wc, clamp(a, 0.0, 1.0));
+  // 水柱两侧的飞沫
+  vec2 gd = vec2(p.x / 5.0, (dy - uTime * 75.0) / 7.0), id = floor(gd);
+  float hp = hash2(id + f.w * 37.0);
+  vec2 cd = (id + vec2(0.25 + 0.5 * hash2(id + 1.0), 0.25 + 0.5 * hash2(id + 2.0))) * vec2(5.0, 7.0);
+  float sp = ss(1.5, 0.4, length(vec2(p.x - cd.x, (dy - uTime * 75.0) - cd.y)));
+  float spread = w + 14.0 * t;
+  float dropA = sp * step(hp, 0.32 * ss(0.3, 0.95, t)) * step(abs(cd.x - x), spread) * (1.0 - ss(0.6, 1.0, t));
+  col = mix(col, wc, dropA * 0.8 * fm * lf);
+  // 末端水雾：慢慢扩开消散
+  vec2 e = vec2(f.x + sin(f.z * 0.035 + f.w) * 1.6 + 8.0 * sin(f.w * 3.0), f.y + f.z * 0.94);
+  // 水雾：多层低频噪声调制的柔和高斯团，慢慢上升、扩散、消散，边缘没有任何硬线
+  vec2 d2 = (p - e - vec2(0.0, -10.0)) / vec2(40.0 + 0.16 * f.z, 34.0);
+  float n = N(p * vec2(1.0, 0.8) + vec2(uTime * 7.0, -uTime * 12.0), 52.0).r;
+  float n2 = N(p + vec2(-uTime * 5.0, -uTime * 9.0) + 40.0, 26.0).g;
+  float m = exp(-dot(d2, d2) * 1.5) * (0.5 + 0.9 * n) * (0.7 + 0.5 * n2) * (0.85 + 0.15 * sin(uTime * 0.6 + f.w)) * 0.62;
+  float m2 = ss(w * 4.5, w * 0.4, abs(p.x - x)) * ss(0.4, 0.95, t) * (1.0 - ss(0.8, 1.0, t)) * (0.2 + 0.3 * n);
+  col = mix(col, nt(vec3(0.95, 0.98, 1.0)), clamp(m + m2, 0.0, 0.8) * fm * lf);
+  em += vec3(0.25, 0.8, 1.0) * (a * 0.03 + (m + m2) * 0.04) * lf;
+  return col;
+}
+// 长尾滑翔兽：细长的身体、后掠的膜翼、一条甩动的尾巴，转弯时两翼分开、机头微抬
+vec3 glider(vec2 p, vec3 col, vec4 ob, vec4 cm, inout vec3 em) {
+  float vis = fract(ob.w) / 0.99;
+  vec2 q = rot(p - ob.xy, -ob.z);
+  if (cos(ob.z) < 0.0) q.y = -q.y;
+  if (dot(q, q) > 6400.0) return col;
+  q /= 1.15;
+  float bank = cm.x, ph = cm.y, t = uTime;
+  q = rot(q, bank * 0.16);
+  float burst = ss(0.1, 0.6, sin(t * 0.33 + ph));
+  float fa = mix(0.2 + 0.12 * sin(t * 0.9 + ph), 0.8 * sin(t * 4.4 + ph), burst);
+  vec2 S = vec2(4.0, -1.2), R = vec2(-10.0, 0.8);
+  vec3 skin = vec3(0.93, 0.60, 0.36), bone = vec3(0.30, 0.22, 0.24);
+  float A = 0.0;
+  vec3 c = col;
+  vec3 gem = vec3(0.0);
+  // 远侧的翼先画（暗一点）
+  for (int k = 0; k < 2; k++) {
+    float fw = float(k);
+    vec2 off = fw < 0.5 ? vec2(2.0, -1.0) : vec2(0.0);
+    float ang = fa + (fw < 0.5 ? -1.0 : 1.0) * bank * 0.4;
+    vec2 d0 = vec2(-0.5, -0.86), qq = q - off;
+    vec2 W = S + rot(d0, ang * 0.55) * 17.0, T = S + rot(d0, ang) * 33.0;
+    vec2 T2 = S + rot(d0, ang + 0.5) * 22.0;
+    float dm = min(triD(qq, S, W, T), min(triD(qq, S, T, T2), triD(qq, S, T2, R)));
+    float lead = min(segD(qq, S, W), segD(qq, W, T)) - 0.8;
+    float vn = min(segD(qq, S, T2), segD(qq, S + vec2(-3.0, 0.0), T)) - 0.25;
+    vec3 sk = skin * (fw < 0.5 ? 0.72 : 1.0);
+    sk = mix(sk, vec3(1.0, 0.82, 0.55) * (fw < 0.5 ? 0.75 : 1.0), ss(-26.0, -4.0, qq.x) * 0.5);
+    float am = ss(0.6, -0.5, dm) * 0.92;
+    c = mix(c, nt(sk), am);
+    c = mix(c, nt(bone), ss(0.6, -0.4, lead));
+    c = mix(c, nt(sk * 1.15), ss(0.5, -0.3, vn) * am * 0.6);
+    A = max(A, max(am, ss(0.6, -0.4, lead)));
+    gem += vec3(0.2, 0.9, 0.95) * (ss(0.5, -0.3, vn) * am * 0.7 + ss(0.6, -0.4, lead) * 0.3);
+    if (fw < 0.5) {
+      // 尾巴 + 身体 + 头夹在两翼之间
+      float wg = t * 2.2 + ph;
+      vec2 t0 = vec2(-11.0, 0.4), t1 = vec2(-24.0, 2.5 * sin(wg)), t2 = vec2(-38.0, 5.5 * sin(wg - 0.8)), t3 = vec2(-50.0, 8.0 * sin(wg - 1.6));
+      float tl = min(segD(q, t0, t1) - 1.4, min(segD(q, t1, t2) - 1.0, segD(q, t2, t3) - 0.6));
+      float tuft = length((q - t3 + vec2(3.5, 0.0)) * vec2(0.22, 0.55)) - 1.0;
+      float body = (length(vec2((q.x + 1.0) / 14.0, q.y / 3.4)) - 1.0) * 3.4;
+      float head = length((q - vec2(15.0, -0.5)) * vec2(0.28, 0.36)) - 1.0;
+      float snout = triD(q, vec2(17.0, -2.0), vec2(17.0, 1.8), vec2(24.5, 0.5));
+      float horn = min(segD(q, vec2(13.0, -2.6), vec2(7.0, -7.5)), segD(q, vec2(11.0, -2.6), vec2(4.0, -6.0))) - 0.45;
+      float dB = min(min(tl, body), min(head * 2.6, snout));
+      vec3 bc = mix(vec3(0.17, 0.30, 0.38), vec3(0.78, 0.80, 0.70), ss(-0.4, 2.0, q.y));
+      bc = mix(bc, vec3(0.30, 0.56, 0.60), ss(-22.0, 0.0, q.x) * 0.0 + ss(-12.0, -40.0, q.x) * 0.8);
+      c = mix(c, nt(bc), ss(0.6, -0.5, dB));
+      c = mix(c, nt(vec3(0.16, 0.26, 0.32)), ss(0.5, -0.3, horn));
+      float tf = ss(0.5, -0.5, tuft);
+      c = mix(c, nt(mix(vec3(0.35, 0.78, 0.74), vec3(0.95, 0.5, 0.75), ss(-0.5, 0.5, q.y))), tf);
+      float eye = length(q - vec2(17.5, -1.2));
+      c = mix(c, vec3(0.06, 0.07, 0.10), ss(1.0, 0.4, eye));
+      c = mix(c, vec3(1.0), ss(0.5, 0.2, length(q - vec2(17.8, -1.5))) * 0.8);
+      A = max(A, max(ss(0.6, -0.5, dB), tf));
+      gem += vec3(1.0, 0.4, 0.85) * (tf * 0.8 + ss(1.4, 0.4, eye) * 0.6);
+      gem += vec3(0.2, 0.9, 0.95) * ss(0.5, -0.3, horn) * 0.4;
+    }
+  }
+  em += gem * vis * 0.5;
+  return mix(col, c, A * vis);
+}
+vec3 flier(vec2 p, vec3 col, vec4 ob, vec4 cm, inout vec3 em) {
+  float type = floor(ob.w), vis = fract(ob.w) / 0.99;
+  if (type > 2.5) {                                  // 夜里的光精灵：像水母，慢慢漂，一胀一缩地亮
+    vec2 q = p - ob.xy;
+    if (dot(q, q) > 900.0) return col;
+    float pl = 0.5 + 0.5 * sin(uTime * 1.6 + ob.x * 0.01 + ob.y * 0.02);
+    vec2 bq = q * vec2(1.0 / (5.5 + 1.2 * pl), 1.0 / (4.2 - 0.8 * pl));
+    float bell = (length(bq) - 1.0) * 4.0;
+    bell = max(bell, q.y - 1.5);
+    float ten = 1e9;
+    for (int k = 0; k < 4; k++) {
+      float kx = (float(k) - 1.5) * 2.4;
+      vec2 a0 = vec2(kx, 1.0), a1 = a0 + vec2(sin(uTime * 1.5 + float(k) * 1.7) * 2.0, 6.0), a2 = a1 + vec2(sin(uTime * 1.5 + float(k) * 1.7 - 1.0) * 3.0, 7.0 + float(k % 2) * 3.0);
+      ten = min(ten, min(segD(q, a0, a1), segD(q, a1, a2)));
+    }
+    vec3 jc = mix(vec3(0.45, 1.0, 0.95), vec3(0.65, 0.6, 1.0), 0.5 + 0.5 * sin(ob.x * 0.004 + ob.y * 0.003 + uTime * 0.2));
+    float r2 = dot(q, q);
+    float a = ss(0.8, -0.4, bell) * 0.85 + ss(0.7, 0.1, ten) * 0.45;
+    em += jc * (a * (0.7 + 0.6 * pl) + 0.5 * exp(-r2 / 90.0)) * vis;
+    return col;
+  }
+  if (type > 0.5) return glider(p, col, ob, cm, em);
+  vec2 q = rot(p - ob.xy, -ob.z);                    // 鸟：小小的燕子，翅膀一上一下，尾巴分叉
+  if (cos(ob.z) < 0.0) q.y = -q.y;
+  if (dot(q, q) > 150.0) return col;
+  float ph = uTime * 9.0 + ob.z * 5.0;                           // 拍翅相位只随时间和航向变化（不随位置，免得抖）
+  float gl = mix(0.3, 1.0, ss(-0.3, 0.4, sin(uTime * 0.6 + ob.z * 2.0)));   // 拍几下再滑翔
+  float f1 = sin(ph) * gl, f2 = sin(ph - 0.5) * gl;
+  float d1 = triD(q, vec2(1.0, 0.0), vec2(-5.2, -4.8 * f1 + 0.8), vec2(-2.6, 0.5));
+  float d2 = triD(q, vec2(0.8, 0.0), vec2(-4.4, -3.8 * f2 + 0.9), vec2(-2.4, 0.5));
+  float body = (length((q - vec2(-0.5, 0.4)) * vec2(0.3, 0.85)) - 1.0) * 1.1;
+  float tail = min(segD(q, vec2(-3.5, 0.5), vec2(-7.0, 1.7)), segD(q, vec2(-3.5, 0.5), vec2(-7.0, -0.4))) - 0.35;
+  vec3 c = nt(vec3(0.18, 0.24, 0.28));
+  col = mix(col, nt(vec3(0.34, 0.40, 0.44)), ss(0.5, -0.3, d2) * vis * 0.8);
+  col = mix(col, c, ss(0.5, -0.3, min(min(d1, body), tail)) * vis);
+  return col;
+}
+
+vec3 live(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  float near = b.a > 0.5 ? 1.0 : 0.0;
+  float glow = (b.a - 0.55 * near) / 0.45;
+  vec3 em = vec3(0.0);
+  // 夜里先把背景换成夜色（物体之后按夜色自己上色）
+  if (uNight > 0.004) {
+    float lum = dot(b.rgb, vec3(0.3, 0.59, 0.11));
+    vec3 ns;
+    if (near > 0.5) {
+      // 月下的暗石板色：压平白天的明暗，再给朝月亮（右上）的边缘一圈冷色亮边
+      float lumN = mix(lum, 0.34, 0.4);
+      ns = mix(vec3(lumN), b.rgb, 0.3) * vec3(0.30, 0.36, 0.52) * 0.95;
+      float rim = (1.0 - nrAt(p + vec2(2.5, -3.5))) + 0.6 * (1.0 - nrAt(p + vec2(6.0, -8.0)));
+      ns += vec3(0.40, 0.52, 0.82) * 0.28 * clamp(rim, 0.0, 1.0);
+    } else {
+      float cv = ss(0.02, 0.1, length(b.rgb - skyCol(p)));
+      vec3 sky = nightSky(p);
+      sky += vec3(0.85, 0.9, 1.0) * starField(p) * ss(0.95, 0.3, p.y / uRes.y) * 0.75;
+      ns = mix(sky, b.rgb * vec3(0.14, 0.19, 0.38) + vec3(0.02, 0.025, 0.06), cv);
+    }
+    col = mix(col, ns, uNight);
+  }
+  // 慢慢飘的雾带：夹在远岛和近岛之间
+  vec3 mistCol = mix(vec3(0.93, 0.98, 0.98), vec3(0.13, 0.16, 0.33), uNight);
+  float mist = 0.0;
+  vec2 pm = p;
+  float curP = 0.0;
+  if (uCurA > 0.01) { pm -= curPush(p, 130.0) * cSp() * 46.0; curP = curNear(p, 110.0) * cSp(); }   // 光标快速掠过：云雾向两侧分开
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float yc = uRes.y * (0.32 + 0.2 * fk) + 24.0 * sin(pm.x * 0.004 + fk * 2.0 + uTime * 0.03);
+    float band = exp(-pow((pm.y - yc) / (70.0 + 26.0 * fk), 2.0));
+    float n = N(vec2(pm.x + uTime * (7.0 + 5.0 * fk) * (k == 1 ? -1.0 : 1.0), pm.y * 1.6 + fk * 91.0), 300.0 + 90.0 * fk).r;
+    mist += ss(0.36, 0.92, n) * band * (0.16 - 0.03 * fk);              // 渐变区加宽：云雾边缘柔和
+  }
+  col = mix(col, mistCol, min(mist, 0.3) * (1.0 - near * 0.9) * (1.0 - 0.7 * curP));
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    if (float(i) < NV) { if (VINES > 0.5) col = vine(p, col, uObj[i], float(i) * 1.7, em); }
+    else if (float(i) < NV + NF) { col = fallObj(p, col, uObj[i], em); }
+    else if (uObj[i].w >= 2.0 && uObj[i].w < 3.0) { continue; }
+    else col = flier(p, col, uObj[i], i + 1 < 48 ? uObj[i + 1] : vec4(0.0), em);
+  }
+  // 飘浮的种子：白天是白色的绒毛，夜里是发光的小点
+  for (int l = 0; l < 2; l++) {
+    float fl = float(l);
+    vec2 q = p + vec2(uTime * (6.0 + 4.0 * fl) + 14.0 * (0.5 + 0.5 * sin(p.x * 0.004 - uTime * 0.5)), uTime * 4.0 * sin(uTime * 0.1) + fl * 50.0);   // 种子也被同一阵风推着
+    if (uCurA > 0.01) q += curPush(p, 130.0) * cSp() * 30.0 + uCur.zw * 0.025 * curNear(p, 110.0) * -1.0;   // 光标扰动的气流
+    float gs = 60.0 - fl * 22.0;
+    vec2 g = q / gs, id = floor(g) + fl * 31.0, f = fract(g) - 0.5;
+    if (hash2(id) < 0.25) {
+      vec2 o2 = (vec2(hash2(id + 1.0), hash2(id + 2.0)) - 0.5) * 0.5 + 0.1 * vec2(sin(uTime * 0.7 + hash2(id) * 9.0), cos(uTime * 0.5 + hash2(id) * 7.0));
+      float d = length((f - o2) * gs);
+      vec3 sc = hash2(id + 3.0) < 0.5 ? vec3(0.45, 1.0, 0.85) : vec3(1.0, 0.88, 0.45);   // 青绿和暖黄的萤火
+      col = mix(col, vec3(1.0), ss(1.6, 0.6, d) * (0.5 - 0.15 * fl) * (1.0 - uNight));
+      em += sc * (ss(2.0, 0.3, d) + 0.3 * exp(-d * d / 40.0)) * (0.85 - 0.3 * fl) * (0.6 + 0.4 * sin(uTime * 1.5 + hash2(id) * 20.0));
+    }
+  }
+  if (uNight > 0.004) {
+    // 生物发光：场景里标出来的发光处 + 它们的柔光晕
+    float hue = ss(0.4, 0.6, N(p, 160.0).r);
+    vec3 bio = mix(vec3(0.20, 0.95, 0.85), vec3(0.70, 0.95, 0.45), hue);
+    bio = mix(bio, b.rgb / max(max(b.r, max(b.g, b.b)), 0.01), ss(0.8, 0.95, glow));
+    float halo = 0.0;
+    for (int k = 0; k < 8; k++) {
+      float an = float(k) * 0.785 + 0.3;
+      vec2 o = vec2(cos(an), sin(an));
+      halo += gAt(p + o * 8.0) + gAt(p + o * 19.0) * 0.7;
+    }
+    halo /= 13.6;
+    float pulse = 0.78 + 0.22 * sin(uTime * 1.3 + p.x * 0.012 + p.y * 0.017);
+    col += bio * (glow * 0.95 + halo * 0.55) * pulse * uNight;
+    col += em * uNight;
+  }
+  return col;
+}
+`,
+  vines: [],
+  falls: [],
+  // 找图标簇：相距不远的图标 / 小组件连成一簇（和场会连成一块的距离差不多）；相邻的两簇之间挂藤蔓，太远就不挂
+  buildVines() {
+    const rects = icons.concat(widgets).map(r => ({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }));
+    const n = rects.length, par = rects.map((_, i) => i);
+    const find = i => par[i] === i ? i : (par[i] = find(par[i]));
+    const gap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+    const join = P.sigma * 1.9;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (gap(rects[i], rects[j]) < join) par[find(i)] = find(j);
+    const groups = new Map();
+    rects.forEach((r, i) => { const k = find(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const cl = [...groups.values()];
+    const pairs = [];
+    for (let a = 0; a < cl.length; a++) for (let b = a + 1; b < cl.length; b++) {
+      let best = null;
+      for (const r of cl[a]) for (const q of cl[b]) {
+        const d = gap(r, q);
+        if (!best || d < best.d) best = { d, r, q };
+      }
+      if (best && best.d < 520) pairs.push({ a, b, ...best });
+    }
+    pairs.sort((x, y) => x.d - y.d);
+    const deg = new Map(), out = [];
+    for (const pr of pairs) {
+      if ((deg.get(pr.a) || 0) >= 2 || (deg.get(pr.b) || 0) >= 2 || out.length >= 8) continue;
+      deg.set(pr.a, (deg.get(pr.a) || 0) + 1); deg.set(pr.b, (deg.get(pr.b) || 0) + 1);
+      const { r, q } = pr;
+      // 两个矩形上互相最近的点，再往对方那边推到岛的边缘
+      const ax = Math.max(r.x0, Math.min((q.x0 + q.x1) / 2, r.x1)), ay = Math.max(r.y0, Math.min((q.y0 + q.y1) / 2, r.y1));
+      const bx = Math.max(q.x0, Math.min(ax, q.x1)), by = Math.max(q.y0, Math.min(ay, q.y1));
+      const L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L;
+      const push = Math.min(P.sigma * 0.9, L * 0.3);
+      const A = [ax + ux * push, ay + uy * push + 8], B = [bx - ux * push, by - uy * push + 8];
+      if (A[0] > B[0]) out.push([B[0], B[1], A[0], A[1]]); else out.push([A[0], A[1], B[0], B[1]]);
+    }
+    this.vinesT = out;                                          // 目标藤蔓；显示用的 this.vines 在 step 里平滑追过去（新藤从中点长出，消失的缩回中点）
+    this.buildFalls();
+  },
+  smoothSet(cur, tgt, dt, keyD, init) {
+    const used = new Set();
+    for (const t of tgt) {
+      let best = null, bd = keyD;
+      for (const c of cur) { if (used.has(c) || c.gone) continue; const d = Math.hypot(c.key[0] - t.key[0], c.key[1] - t.key[1]); if (d < bd) { bd = d; best = c; } }
+      if (best) { best.tgt = t.v; best.key = t.key; used.add(best); best.gone = false; }
+      else cur.push({ v: init(t), tgt: t.v, key: t.key, fresh: true });
+    }
+    for (const c of cur) if (!used.has(c)) { c.gone = true; }
+    return cur;
+  },
+  // 瀑布：在每座岛的最下沿找出水口（所在列最低的一块岛面），往下落到屏幕下方或散成雾
+  buildFalls() {
+    const out = [];
+    if (FB && P.falls > 0) {
+      const rnd = i => { const s = Math.sin((i + 1) * 127.1) * 43758.5453; return s - Math.floor(s); };
+      const step = 70, n = Math.ceil(W / step), yMax = H - SAFE.b;
+      for (let i = 0; i < n && out.length < 8; i++) {
+        if (rnd(i) > P.falls) continue;
+        const x = Math.max(SAFE.l + 10, Math.min(W - SAFE.r - 10, (i + 0.5) * step + (rnd(i + 50) - 0.5) * 40));
+        let yb = -1;
+        for (let y = yMax; y > SAFE.t + 40; y -= 4) if (curS(x, y) < -8) { yb = y; break; }
+        if (yb < 0) continue;
+        const y0 = yb - 6, len = Math.min(120 + 170 * rnd(i + 90), yMax + 30 - y0);
+        if (len < 70) continue;
+        out.push([x, y0, len, rnd(i + 130) * 6.28]);
+      }
+    }
+    this.fallsT = out;
+  },
+  onField() { this.buildVines(); },
+  onSettings() { this.buildVines(); },
+  init() {
+    this.life = makeLife([
+      { type: 0, n: () => 12 * P.fliers, speed: 50, turn: 2.0, mode: 'day', wrap: true, flock: true, groups: 2, flockR: 110, sepR: 16, avoid: 10, lostAt: 6 },
+      { type: 1, n: () => 2 * P.fliers, speed: 26, turn: 0.4, mode: 'any', wrap: true, avoid: 40, lostAt: 26 },
+      { type: 3, n: () => 6 * P.fliers, speed: 10, turn: 0.8, mode: 'night', wrap: true, avoid: 30, lostAt: 14 },
+    ]);
+    this.hd = []; this.bk = [];
+    this.vines = []; this.vinesT = []; this.falls = []; this.fallsT = []; this.vc = []; this.fc = [];
+  },
+  onResize() { this.life.reset(); },
+  objects: [],
+  step(dt, t) {
+    this.life.step(dt, t);
+    scatterLife(this.life, dt, 160, 50, 0.8);
+    // 藤蔓：端点平滑追目标，新藤从中点长出，消失的缩回中点后删除
+    this.smoothSet(this.vc, this.vinesT.map(v => ({ v, key: [(v[0] + v[2]) / 2, (v[1] + v[3]) / 2] })), dt, 140, t0 => { const mx = t0.key[0], my = t0.key[1]; return [mx, my, mx, my]; });
+    const kv = Math.min(1, dt * 2.5);
+    for (let i = this.vc.length - 1; i >= 0; i--) {
+      const c = this.vc[i];
+      const g = c.gone ? [c.key[0], c.key[1], c.key[0], c.key[1]] : c.tgt;
+      for (let k = 0; k < 4; k++) c.v[k] += (g[k] - c.v[k]) * kv;
+      if (c.gone && Math.hypot(c.v[0] - c.v[2], c.v[1] - c.v[3]) < 6) this.vc.splice(i, 1);
+    }
+    this.vines = this.vc.map(c => c.v.slice());
+    P._nv = this.vines.length;
+    // 瀑布：长度平滑生长 / 缩回（着色器里按长度淡出）
+    this.smoothSet(this.fc, this.fallsT.map(f => ({ v: f, key: [f[0], f[1]] })), dt, 40, t0 => [t0.v[0], t0.v[1], 0, t0.v[3]]);
+    const kf = Math.min(1, dt * 1.6);
+    for (let i = this.fc.length - 1; i >= 0; i--) {
+      const c = this.fc[i];
+      const tg = c.gone ? [c.v[0], c.v[1], 0, c.v[3]] : c.tgt;
+      for (let k = 0; k < 3; k++) c.v[k] += (tg[k] - c.v[k]) * kf;
+      if (c.gone && c.v[2] < 2) this.fc.splice(i, 1);
+    }
+    this.falls = this.fc.map(c => c.v.slice());
+    P._nf = this.falls.length;
+    // 滑翔兽后面跟一条伴随数据 [倾斜, 相位, 0, 2]：倾斜由航向变化率算出来
+    const special = [], birds = [];
+    let gi = 0;
+    for (const o of this.life.objects()) {
+      const ty = Math.floor(o[3]);
+      if (ty === 1) {
+        const prev = this.hd[gi];
+        let rate = 0;
+        if (prev !== undefined && dt > 0) rate = Math.atan2(Math.sin(o[2] - prev), Math.cos(o[2] - prev)) / dt;
+        this.hd[gi] = o[2];
+        const tgt = Math.max(-0.9, Math.min(0.9, rate * 1.6));
+        this.bk[gi] = (this.bk[gi] || 0) + (tgt - (this.bk[gi] || 0)) * Math.min(1, dt * 3);
+        special.push(o, [this.bk[gi], gi * 2.9, 0, 2]);
+        gi++;
+      } else if (ty === 3) special.push(o);
+      else birds.push(o);
+    }
+    this.objects = this.vines.concat(this.falls, special, birds).slice(0, 48);
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

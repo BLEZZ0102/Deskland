@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Open Sea</title>
+<!-- 外海（自制）：俯看深蓝的大海，图标是长着灌木、岩石和礁环的小沙洲；涌浪、白浪、日光/月光碎金；帆船（有帆影、会抖帆、短航迹）；海豚群浮出水面；海鸟滑翔带影子；夜里船灯、夜光航迹 -->
+</head>
+<body>
+<script src="scape-life.js"></script>
+<script>
+window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['水波与浪沫', 'Ripples and foam', '光标划过海面时荡开的波纹，浪峰闪着白色泡沫', 'Rings spread across the sea with sparkling foam on the crests'], life: ['海豚海鸥反应', 'Dolphins and gulls react', '海豚和海鸥被快速的光标惊得转向躲开', 'Dolphins and gulls veer away from a fast cursor'] },
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
+  bg: '#1f63b8',
+  defaults: { cursor: 1, sigma: 70, warp: 36, caps: 0.5, boats: 3 },
+  uni: ['caps'],
+  glsl: `
+#define CAPS uP[0]
+const vec3 DEEP = vec3(0.09, 0.33, 0.72), DEEP2 = vec3(0.06, 0.26, 0.64);
+const vec3 SH1 = vec3(0.52, 0.89, 0.85), SH2 = vec3(0.20, 0.72, 0.83), SH3 = vec3(0.11, 0.48, 0.78);
+const float WIND = 0.62;                  // 风（也是涌浪）的去向
+const vec2 SHD = vec2(4.5, 6.5);          // 太阳在左上，影子落右下
+
+// 到岸线的有向距离（<0 在沙洲上），静态和动态共用
+float sdf(vec2 p) { return field(p) + (N(p, 240.0).g - 0.5) * 14.0 + (N(p, 64.0).r - 0.5) * 5.0; }
+
+vec4 scene(vec2 p) {
+  float s = sdf(p), L = -s;
+  // ---- 海：深蓝 → 蓝绿 → 近岸浅绿
+  vec3 c = mix(DEEP, DEEP2, ss(0.3, 0.8, N(p, 1500.0).r));
+  c *= 1.0 + (N(p + 50.0, 400.0).b - 0.5) * 0.10;
+  c = mix(c, SH3, 1.0 - ss(40.0, 100.0, s));
+  c = mix(c, SH2, 1.0 - ss(14.0, 55.0, s));
+  c = mix(c, SH1, 1.0 - ss(0.0, 20.0, s));
+  c *= 1.0 + sin(s * 0.55 + N(p, 90.0).r * 6.0) * 0.035 * (1.0 - ss(0.0, 50.0, s));   // 水下沙纹
+  // 礁环：一圈暗色珊瑚块
+  float belt = ss(22.0, 34.0, s) * (1.0 - ss(58.0, 78.0, s));
+  if (belt > 0.01) {
+    vec2 id = floor(p / 22.0);
+    float coral = 0.0; vec3 cc = vec3(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = id + vec2(float(i), float(j));
+      if (hash2(cell + 11.0) > 0.42) continue;
+      vec2 ctr = (cell + 0.3 + 0.4 * vec2(hash2(cell + 3.0), hash2(cell + 5.0))) * 22.0;
+      float r = 5.0 + 6.0 * hash2(cell + 7.0);
+      float d = length((p - ctr) * vec2(1.0, 1.3)) - r * (1.0 + 0.35 * (N(p, 18.0).r - 0.5));
+      float m = (1.0 - ss(-1.0, 3.5, d)) * (0.6 + 0.4 * ss(0.35, 0.6, N(p, 7.0).b));
+      if (m > coral) { coral = m; cc = mix(vec3(0.05, 0.36, 0.52), vec3(0.14, 0.46, 0.46), hash2(cell + 2.0)); }
+    }
+    c = mix(c, cc * (1.0 + (N(p, 6.0).r - 0.5) * 0.3), coral * belt * 0.62);
+  }
+  c *= 1.0 - 0.07 * ss(58.0, 74.0, s) * (1.0 - ss(74.0, 100.0, s));   // 礁外陡降处略暗
+
+  // ---- 沙洲：湿沙 → 干沙 → 枯草 → 灌木地
+  vec3 land = mix(vec3(0.97, 0.91, 0.74), vec3(0.87, 0.77, 0.57), ss(0.4, 0.9, N(p, 70.0).r) * 0.55);
+  land *= 1.0 + sin(dot(p, vec2(0.8, 0.6)) * 0.5 + N(p, 40.0).r * 9.0) * 0.016;
+  land = mix(land, vec3(0.73, 0.63, 0.46), (1.0 - ss(0.0, 5.0, L)) * 0.85);
+  land = mix(land, vec3(0.45, 0.38, 0.26), step(0.93, N(p, 5.0).g) * ss(0.0, 5.0, L) * (1.0 - ss(6.0, 10.0, L)) * 0.55);   // 海草碎屑
+  land = mix(land, vec3(0.72, 0.74, 0.44), ss(16.0, 30.0, L + (N(p, 55.0).g - 0.5) * 18.0) * 0.7);
+  land = mix(land, vec3(0.44, 0.57, 0.31), ss(32.0, 50.0, L + (N(p + 9.0, 70.0).g - 0.5) * 24.0) * 0.8);
+
+  // 灌木丛 / 棕榈：格子里放，查 3x3，影子落右下
+  {
+    vec2 gid = floor(p / 26.0);
+    float cA = 0.0, shA = 0.0; vec3 cC = vec3(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = gid + vec2(float(i), float(j));
+      float h = hash2(cell + 21.0);
+      vec2 ctr = (cell + 0.5 + (vec2(hash2(cell + 3.1), hash2(cell + 8.7)) - 0.5) * 0.55) * 26.0;
+      float Lc = -field(ctr);
+      if (Lc < 11.0 || h > 0.08 + 0.42 * ss(10.0, 44.0, Lc)) continue;
+      float r = (4.5 + 6.5 * hash2(cell + 5.5)) * (0.7 + 0.3 * ss(10.0, 30.0, Lc));
+      vec2 d = p - ctr; float ang = atan(d.y, d.x);
+      bool palm = hash2(cell + 9.9) < 0.09 && Lc > 24.0;
+      float rr = r * (1.0 + 0.07 * sin(ang * 3.0 + h * 40.0) + 0.05 * sin(ang * 7.0 + h * 13.0) + (N(p, 6.0).g - 0.5) * 0.35);
+      if (palm) rr = 3.5 + 11.0 * pow(abs(cos(ang * 4.0 + h * 6.0)), 1.4);
+      float ds = length(d - SHD * (palm ? 1.7 : 0.9)) - rr;
+      shA = max(shA, 1.0 - ss(-1.0, 2.5, ds));
+      float db = length(d) - rr, cov = 1.0 - ss(-0.6, 0.9, db);
+      if (cov > cA) {
+        float l = length(d / max(rr, 1.0) - vec2(-0.30, -0.35));
+        float shade = 1.18 - 0.55 * ss(0.1, 1.2, l);
+        vec3 base = palm ? mix(vec3(0.16, 0.48, 0.21), vec3(0.38, 0.68, 0.30), ss(0.3, 1.0, length(d) / rr))
+                         : mix(vec3(0.24, 0.45, 0.20), vec3(0.50, 0.66, 0.27), hash2(cell + 1.3));
+        shade *= 0.9 + 0.2 * N(p, 4.5).r;
+        if (palm) shade *= 1.0 - 0.18 * (1.0 - ss(0.0, 0.5, abs(sin(ang * 4.0 + h * 6.0))));
+        cC = base * shade; cA = cov;
+        if (palm && length(d) < 2.2) cC = vec3(0.40, 0.30, 0.18);
+      }
+    }
+    land = mix(land, land * vec3(0.58, 0.66, 0.56), shA * 0.75);
+    land = mix(land, cC, cA);
+  }
+  float a = ss(-1.0, 1.0, s);
+  vec3 col = mix(land, c, a);
+
+  // 岩石：滩边和浅水里
+  {
+    vec2 gid = floor(p / 34.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cell = gid + vec2(float(i), float(j));
+      if (hash2(cell + 31.0) > 0.22) continue;
+      vec2 ctr = (cell + 0.5 + (vec2(hash2(cell + 4.1), hash2(cell + 6.3)) - 0.5) * 0.5) * 34.0;
+      float sc = field(ctr);
+      if (sc < -9.0 || sc > 38.0) continue;
+      float r = 2.2 + 2.8 * hash2(cell + 7.7);
+      vec2 d = p - ctr; float ang = atan(d.y, d.x);
+      float rr = r * (1.0 + 0.22 * sin(ang * 3.0 + hash2(cell) * 20.0) + 0.1 * sin(ang * 7.0 + 2.0));
+      float under = ss(1.0, 6.0, sc);
+      col = mix(col, col * 0.7, (1.0 - ss(-0.5, 2.2, length(d - vec2(2.0, 2.8)) - rr)) * 0.55);
+      float cov = 1.0 - ss(-0.4, 0.7, length(d) - rr);
+      if (cov > 0.0) {
+        float l = length(d / rr - vec2(-0.3, -0.35));
+        vec3 rc = mix(vec3(0.42, 0.40, 0.38), vec3(0.64, 0.59, 0.52), hash2(cell + 2.2)) * (1.15 - 0.5 * ss(0.1, 1.2, l));
+        rc = mix(rc, rc * vec3(0.55, 0.65, 0.6), ss(0.55, 1.0, length(d) / rr) * 0.5);
+        rc = mix(rc, col * 0.75, under * 0.55);
+        col = mix(col, rc, cov);
+      }
+    }
+  }
+  col *= 1.0 + grain(p) * 0.025;
+  return vec4(col, a);
+}
+
+// ---------- 动态：小工具 ----------
+float sparkle(vec2 p) {
+  vec2 g = p / 4.0 + vec2(uTime * 0.7, uTime * 0.4), id = floor(g);
+  float h = hash2(id + 3.0);
+  if (h < 0.9) return 0.0;
+  float tw = 0.5 + 0.5 * sin(uTime * (2.0 + h * 6.0) + h * 80.0);
+  return (1.0 - ss(0.05, 0.32, length((fract(g) - 0.5) * vec2(0.7, 1.3)))) * tw * tw * 1.4;
+}
+float hullD(vec2 q) {
+  float u = q.x / 17.0, au = abs(u);
+  float f = u > 0.0 ? pow(max(1.0 - pow(au, 1.8), 0.0), 0.8) : sqrt(max(1.0 - pow(au, 3.2), 0.0)) * 0.92;
+  return max(abs(q.y) - 6.3 * f, abs(q.x) - 17.0);
+}
+// 帆：x=主帆 y=前帆 z=主帆明暗；sa 带符号的帆杆角，lf 抖帆程度
+vec3 sailEval(vec2 q, float sa, float lf) {
+  float sg = sa >= 0.0 ? 1.0 : -1.0;
+  vec2 d = vec2(-cos(sa), sin(sa)), v = q - vec2(3.0, 0.0);
+  float s = dot(v, d) / 17.0, l = dot(v, vec2(d.y, -d.x));
+  float cam = sg * 2.2 * sin(3.1416 * clamp(s, 0.0, 1.0)) * (1.0 - 0.6 * lf);
+  float fl = lf * sin(s * 11.0 - uTime * 13.0) * 1.5 * s;
+  float hw = (1.3 + 3.5 * pow(max(1.0 - s, 0.0), 0.9)) * (1.0 - 0.3 * lf);
+  float m = (1.0 - ss(hw - 0.5, hw + 0.4, abs(l - cam - fl))) * ss(-0.02, 0.03, s) * ss(1.02, 0.97, s);
+  float pan = fract(s * 6.0), seam = 1.0 - ss(0.0, 0.06, min(pan, 1.0 - pan));
+  float shade = 0.95 + 0.06 * ss(-hw, hw, l - cam) - 0.07 * seam;
+  vec2 ja = vec2(16.0, 0.0), jb = vec2(6.0, sg * (2.0 + abs(sa) * 4.0)), ab = jb - ja;
+  float sj = clamp(dot(q - ja, ab) / dot(ab, ab), 0.0, 1.0);
+  vec2 pj = ja + ab * sj + vec2(0.0, lf * sin(sj * 9.0 - uTime * 14.0 + 1.0) * sj);
+  float hwj = 0.3 + 1.7 * sj;
+  float jib = 1.0 - ss(hwj - 0.4, hwj + 0.4, length(q - pj));
+  return vec3(m, jib, shade);
+}
+float birdD(vec2 q, float fl, float bk) {
+  float sgn = q.y >= 0.0 ? 1.0 : -1.0, ws = 1.0 - 0.3 * bk * sgn;     // 转弯时内侧翼收、外侧翼展（侧倾）
+  vec2 qa = vec2(q.x, abs(q.y));
+  float body = (length(vec2(q.x / 6.2, q.y / 1.9)) - 1.0) * 1.9;
+  vec2 el = vec2(-0.2, (4.4 - fl * 0.8) * ws);
+  float w1 = segD(qa, vec2(1.8, 0.8), el) - 1.7;
+  float w2 = segD(qa, el, vec2(-6.8 - abs(fl) * 1.2 + bk * sgn * 1.2, (9.0 - abs(fl) * 1.8) * ws)) - 1.0;
+  float tail = segD(q, vec2(-6.0, 0.0), vec2(-8.8, 0.0)) - 1.5;
+  return min(min(body, tail), min(w1, w2));
+}
+float flapOf(float ph) { return sin(uTime * 8.0 + ph) * 0.9 * ss(0.55, 0.85, sin(uTime * 0.45 + ph * 3.0)) + 0.25 * sin(uTime * 1.3 + ph); }
+
+// 航迹（水面之下）：船尾一小段白沫 + 若有若无的发散细纹 + 船头小浪；夜里发蓝绿光
+void wakeRaw(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em) {
+  float ci = floor(B.y / 10.0), sz = B.y - ci * 10.0;
+  vec2 q = rot(p - A.xy, -A.z) / sz;
+  if (q.x > 26.0 || q.x < -118.0 || abs(q.y) > 70.0) return;
+  vec3 foam = vec3(0.94, 0.985, 1.0);
+  float dh = hullD(q);
+  float bow = (1.0 - ss(0.3, 3.4, dh)) * ss(-4.0, 8.0, q.x) * ss(-0.2, 0.6, dh) * ss(0.3, 0.6, N(p, 7.0).r + 0.2 * sin(uTime * 3.0 + q.x));
+  col = mix(col, foam, bow * 0.5);
+  float bk = -q.x - 13.0;
+  if (bk < -2.0 || bk > 100.0) return;
+  float ry = q.y + B.z * sz * max(bk, 0.0) * max(bk, 0.0) * 0.5;
+  if (abs(ry) > 3.0 + bk * 0.3 + 10.0) return;
+  float fade = (1.0 - ss(14.0, 90.0, bk)) * ss(-2.0, 4.0, bk);
+  float w0 = 2.6 + bk * 0.05;
+  float core = 1.0 - ss(w0 * 0.3, w0, abs(ry));
+  float lace = N(p, 9.0).r * 0.6 + N(p * 1.7 + 13.0, 5.0).g * 0.4 + (1.0 - ss(0.0, 12.0, bk)) * 0.4;
+  float foamA = core * ss(0.30 + bk * 0.0045, 0.50 + bk * 0.0045, lace) * fade;
+  float yv = 2.6 + bk * 0.2;
+  float rv = (1.0 - ss(0.0, 1.3, abs(abs(ry) - yv))) * ss(0.4, 0.66, N(p, 14.0).g) * fade * ss(6.0, 20.0, bk) * (1.0 - ss(40.0, 80.0, bk));
+  float aer = (1.0 - ss(0.0, 11.0 + bk * 0.15, abs(ry))) * fade;
+  col = mix(col, foam, clamp(foamA * 0.62 + rv * 0.16, 0.0, 1.0));
+  col += vec3(0.03, 0.07, 0.08) * aer * 0.7;
+  if (uNight > 0.01) {
+    float fb = 1.0 - ss(14.0, 70.0, bk);
+    float bio = (core * ss(0.25, 0.5, lace) + rv * 0.6 + aer * 0.3) * fb * ss(-2.0, 3.0, bk);
+    em += vec3(0.05, 0.50, 0.48) * bio * 0.7 * uNight * (0.45 + 0.55 * sin(uTime * 2.2 + lace * 20.0));
+  }
+}
+
+// 航迹只画在此刻的水面上（岛刚冒出来时不会留在岸上），船淡出时一起淡出
+void wake(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em) {
+  vec3 c0 = col, e0 = em;
+  wakeRaw(p, A, B, col, em);
+  float k = ss(0.0, 1.0, clamp((A.w - 1.0) / 0.99, 0.0, 1.0)) * ss(2.0, 16.0, sdf(p));
+  col = mix(c0, col, k); em = mix(e0, em, k);
+}
+void boatRaw(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em);
+void boatDraw(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em) {
+  vec3 c0 = col, e0 = em;
+  boatRaw(p, A, B, col, em);
+  float k = ss(0.0, 1.0, clamp((A.w - 1.0) / 0.99, 0.0, 1.0)) * ss(0.0, 5.0, sdf(p));
+  col = mix(c0, col, k); em = mix(e0, em, k);
+}
+void boatRaw(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em) {
+  float ci = floor(B.y / 10.0), sz = B.y - ci * 10.0;
+  vec2 q = rot(p - A.xy, -A.z) / sz;
+  if (abs(q.x) > 40.0 || abs(q.y) > 40.0) return;
+  float sa = B.x, lf = (B.w - 9.0) / 0.99;
+  vec3 acc = ci < 0.5 ? vec3(0.13, 0.26, 0.52) : ci < 1.5 ? vec3(0.78, 0.16, 0.16) : ci < 2.5 ? vec3(0.10, 0.50, 0.48) : vec3(0.90, 0.68, 0.15);
+  vec2 so1 = rot(SHD * 0.8, -A.z) / sz, so2 = rot(SHD * 1.5, -A.z) / sz;
+  // 船影
+  col *= 1.0 - 0.34 * (1.0 - ss(-1.0, 2.8, hullD(q - so1)));
+  float d = hullD(q);
+  if (d < 1.5) {
+    float cov = 1.0 - ss(-0.4, 0.4, d);
+    float pl = 1.0 - ss(0.0, 0.12, abs(fract(q.y / 1.8) - 0.5));
+    vec3 deck = mix(vec3(0.72, 0.54, 0.33), vec3(0.62, 0.44, 0.27), ss(0.3, 0.7, N(p, 3.0).r)) * (1.0 - 0.16 * pl);
+    // 座舱
+    float c2 = max(abs(q.x + 9.5) - 4.6, abs(q.y) - 3.0);
+    deck = mix(deck, vec3(0.40, 0.29, 0.18) * (1.0 - 0.2 * pl), 1.0 - ss(-0.3, 0.3, c2));
+    // 舱顶
+    float cd = max(abs(q.x - 4.0) - 6.0, abs(q.y) - 3.2);
+    vec3 roof = vec3(0.93, 0.90, 0.83) * (0.94 + 0.06 * ss(-3.0, 0.0, cd));
+    float hatch = max(abs(q.x - 6.5) - 1.8, abs(q.y) - 1.2);
+    roof = mix(roof, vec3(0.30, 0.36, 0.42), 1.0 - ss(-0.2, 0.3, hatch));
+    deck = mix(deck, roof, 1.0 - ss(-0.3, 0.3, cd));
+    deck = mix(deck, vec3(0.20), (1.0 - ss(0.0, 0.5, abs(cd))) * 0.35);
+    // 舷缘：白边 + 一道船色
+    vec3 hull = deck;
+    hull = mix(hull, acc, (1.0 - ss(0.0, 0.4, abs(d + 2.4))) * 0.9);
+    hull = mix(hull, vec3(0.97, 0.96, 0.92), 1.0 - ss(1.2, 1.8, -d));
+    hull *= 0.94 + 0.06 * dot(normalize(vec2(-0.6, -0.8)), normalize(rot(q, A.z) + 0.001));
+    hull = mix(hull, vec3(0.5), 1.0 - ss(1.1, 1.8, length(q - vec2(3.0, 0.0))));   // 桅座
+    col = mix(col, hull, cov);
+  }
+  // 帆影 / 帆
+  vec3 sh = sailEval(q - so2, sa, lf);
+  col *= 1.0 - 0.38 * max(sh.x, sh.y * 0.8);
+  vec3 sl = sailEval(q, sa, lf);
+  col = mix(col, vec3(0.97, 0.96, 0.93) * 0.97, sl.y * 0.93);
+  col = mix(col, vec3(0.99, 0.985, 0.96) * sl.z, sl.x * 0.96);
+  col = mix(col, vec3(0.22), (1.0 - ss(0.4, 1.0, length(q - vec2(3.0, 0.0)) - 0.6)) * 0.8);
+  // 夜里的船灯：左红右绿、船尾白、舱里暖光
+  if (uNight > 0.01) {
+    float fl = 0.9 + 0.1 * sin(uTime * 3.0 + A.x);
+    vec2 pr = vec2(9.0, -4.2), sg = vec2(9.0, 4.2), st = vec2(-16.0, 0.0), cb = vec2(5.0, 0.0);
+    float gr = dot(q - pr, q - pr), gg = dot(q - sg, q - sg), gs = dot(q - st, q - st), gc = dot(q - cb, q - cb);
+    em += uNight * fl * (vec3(1.0, 0.1, 0.08) * (exp(-gr / 2.5) + 0.3 * exp(-gr / 90.0))
+                      + vec3(0.1, 1.0, 0.3) * (exp(-gg / 2.5) + 0.3 * exp(-gg / 90.0))
+                      + vec3(1.0, 0.95, 0.8) * (exp(-gs / 2.0) + 0.2 * exp(-gs / 60.0))
+                      + vec3(1.0, 0.7, 0.35) * (0.5 * exp(-gc / 12.0) + 0.12 * exp(-gc / 250.0)));
+  }
+}
+
+void dolphin(vec2 p, vec4 A, vec4 B, inout vec3 col, inout vec3 em) {
+  float surf = (A.w - floor(A.w)) / 0.99, vis = ss(0.0, 1.0, B.z);
+  vec2 q = rot(p - A.xy, -A.z) / 1.1;
+  if (abs(q.x) > 36.0 || abs(q.y) > 24.0) return;
+  float yb = sin(q.x * 0.11 - uTime * 3.0 + B.x) * (1.2 + 1.8 * surf);
+  vec2 qq = vec2(q.x, q.y - yb);
+  float t = (q.x + 21.0) / 42.0;
+  float w = 5.2 * pow(max(sin(3.1416 * pow(clamp(t, 0.0, 1.0), 1.35)), 0.0), 0.85);
+  float dB = max(abs(qq.y) - w, (abs(t - 0.5) - 0.5) * 42.0);
+  float dF = min(segD(qq, vec2(-21.0, 0.0), vec2(-25.5, 6.5)), segD(qq, vec2(-21.0, 0.0), vec2(-25.5, -6.5))) - 1.0;
+  float dL = min(segD(qq, vec2(9.0, 3.6), vec2(4.0, 8.5)), segD(qq, vec2(9.0, -3.6), vec2(4.0, -8.5))) - 0.9;
+  float d = min(dB, min(dF, dL));
+  float e = mix(2.8, 0.6, surf);
+  float cov = 1.0 - ss(-e, e, d);
+  vec3 back = vec3(0.30, 0.38, 0.46);
+  back = mix(back, vec3(0.62, 0.70, 0.76), ss(0.3, 1.0, abs(qq.y) / max(w, 0.8)) * 0.6);
+  back = mix(back, vec3(0.18, 0.24, 0.31), 1.0 - ss(0.0, 0.8, segD(qq, vec2(2.0, 0.0), vec2(-5.0, 0.0))));
+  back += vec3(0.5) * exp(-pow((qq.y + 1.6) / 1.0, 2.0)) * ss(-14.0, 4.0, q.x) * ss(14.0, 6.0, q.x) * 0.4;
+  vec3 under = col * vec3(0.60, 0.74, 0.85);
+  vec3 body = mix(under, back, ss(0.3, 0.85, surf));
+  float al = vis * mix(0.55, 1.0, ss(0.2, 0.7, surf));
+  float ring = ss(-1.0, 0.3, dB) * (1.0 - ss(0.6, 4.0, dB));
+  float nz = ss(0.4, 0.7, N(p, 7.0).r + 0.15);
+  col = mix(col, body, cov * al);
+  col = mix(col, vec3(0.95, 0.99, 1.0), ring * nz * pow(surf, 1.5) * 0.6 * vis * (1.0 - cov));
+  if (uNight > 0.01) em += vec3(0.05, 0.6, 0.65) * (ring * 0.5 + cov * 0.18) * (0.3 + 0.7 * surf) * vis * uNight * (0.6 + 0.4 * nz);
+}
+
+// 沙洲上歇脚的海鸥（白天）：站着，头一点一点、偶尔左右转，淡入淡出
+vec3 beachGull(vec2 p, vec3 col) {
+  const float G = 210.0;
+  vec2 c = floor(p / G);
+  float h = hash2(c + 71.0), day = 1.0 - ss(0.1, 0.5, uNight);
+  if (h > 0.5 || day < 0.01) return col;
+  vec2 gp = (c + 0.3 + 0.4 * vec2(hash2(c + 72.0), hash2(c + 73.0))) * G;
+  vec2 v = p - gp;
+  if (dot(v, v) > 1300.0) return col;
+  float s0 = field(gp);
+  float ph = fract((uTime + h * 60.0) / (36.0 + 14.0 * h));
+  float a = ss(0.0, 0.1, ph) * (1.0 - ss(0.78, 0.9, ph)) * ss(-12.0, -22.0, s0) * ss(-60.0, -38.0, s0) * day;
+  if (a < 0.01) return col;
+  // 船靠近时海鸥起飞离开：淡出并往远离船的方向滑出去
+  float scare = 0.0; vec2 away = vec2(0.0);
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 A = uObj[i];
+    if (A.w < 1.0 || A.w >= 2.0) continue;
+    vec2 dd = gp - A.xy; float dl = length(dd) + 0.01;
+    float sc = ss(170.0, 90.0, dl) * ss(0.0, 1.0, (A.w - 1.0) / 0.99);
+    scare = max(scare, sc); away += dd / dl * sc;
+  }
+  a *= 1.0 - ss(0.45, 1.0, scare);
+  if (a < 0.01) return col;
+  v -= normalize(away + vec2(0.001)) * 24.0 * scare;
+  float ang = h * 6.2832;
+  vec2 q = rot(v, -ang);
+  float look = sin(uTime * 0.5 + h * 11.0) * 0.5 * ss(0.3, 0.6, sin(uTime * 0.23 + h * 7.0));
+  float peck = pow(max(0.0, sin(uTime * 1.9 + h * 5.0)), 14.0) * ss(0.6, 0.8, sin(uTime * 0.17 + h * 3.0));
+  vec2 sq = q - SHD * 0.7;
+  col *= 1.0 - (1.0 - ss(-0.3, 1.2, (length(sq / vec2(5.2, 3.0)) - 1.0) * 3.0)) * 0.3 * a;
+  float body = (length(q / vec2(5.2, 3.0)) - 1.0) * 3.0;
+  float tail = segD(q, vec2(-4.0, 0.0), vec2(-8.5, 0.0)) - 1.3;
+  vec2 hq = rot(q - vec2(5.2 + peck * 1.2, 0.0), -look);
+  float head = length(hq) - 2.2;
+  float beak = segD(hq, vec2(1.6, 0.0), vec2(4.2, 0.0)) - 0.7;
+  float wing = (length((q - vec2(-1.0, 0.0)) / vec2(4.2, 2.8)) - 1.0) * 2.8;
+  vec3 bc = vec3(0.96, 0.96, 0.94);
+  bc = mix(bc, vec3(0.66, 0.72, 0.78), ss(0.3, -0.5, wing));
+  bc = mix(bc, vec3(0.18, 0.2, 0.23), ss(-6.5, -8.5, q.x) * 0.9 * ss(2.0, 0.5, abs(q.y)));
+  col = mix(col, bc, ss(0.4, -0.4, min(body, tail)) * a);
+  col = mix(col, vec3(0.97), ss(0.3, -0.3, head) * a);
+  col = mix(col, vec3(0.95, 0.65, 0.18), ss(0.3, -0.3, beak) * a);
+  col = mix(col, vec3(0.05), ss(0.9, 0.4, length(hq - vec2(0.6, 1.2 * sign(hq.y + 0.01)))) * a);
+  return col;
+}
+
+vec3 liveCore(vec2 p, vec4 b);
+// 光标涟漪：折射水底 / 倒影，浪峰受光；没有光标时完全不走这里
+vec3 live(vec2 p, vec4 b) {
+  float wm = b.a;
+  vec2 rg = vec2(0.0);
+  if (uRipN > 0 && wm > 0.01) {
+    rg = curRippleGrad(p);
+    if (dot(rg, rg) > 1e-8) { vec2 off = rg * 14.0; float ol = length(off); off *= min(1.0, 2.5 / max(ol, 1e-4)); b = mix(b, stat(p + off), wm); }   // 折射 ≤ 2.5px
+  }
+  vec3 c = liveCore(p, b);
+  if (uRipN > 0 && wm > 0.01) {
+    float sl = dot(rg, vec2(-0.6, -0.8));
+    c += vec3(0.85, 0.95, 1.0) * clamp(sl * 2.0, 0.0, 1.0) * 0.10 * wm;
+    c *= 1.0 - clamp(-sl * 1.5, 0.0, 0.5) * 0.07 * wm;
+    // 浪峰上细碎的白色泡沫闪点
+    float crest = smoothstep(0.02, 0.08, length(rg));
+    c += vec3(1.0) * sparkle(p * 1.7 + 11.0) * crest * 0.3 * wm;
+  }
+  return c;
+}
+vec3 liveCore(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  float s = sdf(p), water = b.a;
+  if (water < 0.5) col = beachGull(p, col);
+  float wk = water * ss(3.0, 40.0, s), dayK = 1.0 - uNight;
+  vec3 em = vec3(0.0);
+  // 涌浪 + 细碎的水面起伏
+  vec2 W1 = vec2(cos(WIND), sin(WIND)), W2 = rot(W1, 0.5);
+  float w1 = sin(dot(p, W1) * 0.034 - uTime * 0.55 + N(p, 420.0).r * 5.0);
+  float w2 = sin(dot(p, W2) * 0.07 - uTime * 0.8 + N(p + 90.0, 260.0).g * 4.0);
+  float crest = 0.5 * (w1 * 0.6 + w2 * 0.4);
+  float chop = N(p + W1 * uTime * 9.0, 22.0).r - 0.5;
+  col *= 1.0 + (crest * 0.06 + chop * 0.05) * wk;
+  col += vec3(0.01, 0.03, 0.05) * max(crest, 0.0) * wk;
+  // 日光碎金：一条从左上太阳方向来的光路
+  if (dayK > 0.01) {
+    vec2 sunP = uRes * vec2(-0.1, -0.15), ax = normalize(uRes * 0.5 - sunP), d = p - sunP;
+    float al = dot(d, ax), pp = dot(d, vec2(-ax.y, ax.x)), wd = 60.0 + al * 0.16;
+    float gl = exp(-pp * pp / (wd * wd)) * (0.5 + 0.5 * N(p, 600.0).r);
+    col += vec3(1.0, 0.97, 0.88) * gl * sparkle(p) * 0.9 * wk * dayK;
+  }
+  // 白浪：顺着涌浪方向拉长的一条条，涨起来很快、慢慢碎成泡沫点散掉
+  {
+    vec2 wp = rot(p, -WIND) - vec2(uTime * 7.0, 0.0);
+    vec2 g = wp / vec2(120.0, 70.0), id = floor(g), f = fract(g);
+    float h = hash2(id + 4.0), ph = fract(uTime * 0.07 + h * 9.0);
+    float on = step(h, CAPS * 0.5);
+    vec2 c = vec2(0.5 + 0.12 * (hash2(id + 7.0) - 0.5), 0.5 + 0.12 * (hash2(id + 9.0) - 0.5));
+    vec2 d = (f - c) * vec2(120.0, 70.0);
+    float shape = 1.0 - ss(0.2, 1.0, length(d / vec2(14.0, 24.0)));
+    float lace = N(wp * vec2(1.0, 0.6) + vec2(0.0, h * 50.0), 9.0).r * 0.65 + shape * 0.55;
+    float foam = ss(0.55 + 0.35 * ph, 0.70 + 0.35 * ph, lace) * ss(0.0, 0.06, ph) * (1.0 - ss(0.7, 1.0, ph));
+    col = mix(col, vec3(0.95, 0.98, 1.0), foam * on * 0.75 * water * ss(30.0, 60.0, s));
+  }
+  // 拍岸：几波浪前沿推上滩，留下泡沫花边
+  float zone = 1.0 - ss(26.0, 64.0, s);
+  if (zone > 0.0) {
+    float nph = N(p, 240.0).r * 5.0 + N(p, 90.0).b * 1.5, fs = 0.0;
+    for (int k = 0; k < 2; k++) {
+      float ph = fract(uTime * 0.085 + nph + float(k) * 0.5);
+      float front = 24.0 - 28.0 * ph, width = 2.0 + 2.5 * (1.0 - ph);
+      float line = 1.0 - ss(0.0, width, abs(s - front));
+      float lacy = ss(0.35, 0.65, N(p + vec2(float(k) * 30.0, 0.0), 12.0).r + 0.25 * (1.0 - ph));
+      float trail = (1.0 - ss(0.0, 9.0, s - front)) * ss(-0.5, 0.5, s - front) * ss(0.58, 0.78, N(p, 7.0).g);
+      fs += (line * lacy + trail * 0.4) * ss(0.0, 0.12, ph) * (1.0 - ss(0.75, 1.0, ph));
+    }
+    float edge = (1.0 - ss(0.0, 1.8, abs(s - 0.8))) * ss(0.3, 0.6, N(p + vec2(uTime * 4.0, 0.0), 30.0).r + 0.2) * 0.4;
+    // 礁外缘碎浪
+    float reef = (1.0 - ss(0.0, 2.5, abs(s - 62.0 - sin(uTime * 0.6 + N(p, 200.0).r * 6.0) * 3.0))) * ss(0.62, 0.78, N(p + vec2(uTime * 3.0, 0.0), 10.0).r) * (0.3 + CAPS);
+    col = mix(col, vec3(0.97, 0.99, 1.0), clamp(max(fs * 0.8, max(edge, reef * 0.55)), 0.0, 1.0) * zone);
+  }
+  // 水面下 / 水面上的东西：先画航迹、海豚、鸟影
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 A = uObj[i];
+    float ty = floor(A.w + 0.001), fd = ss(0.0, 1.0, (A.w - ty) / 0.99);
+    vec2 dv = p - A.xy;
+    if (ty < 1.5) { if (dot(dv, dv) < 33000.0) wake(p, A, uObj[i + 1], col, em); }
+    else if (ty < 3.5) { if (dot(dv, dv) < 3000.0) dolphin(p, A, uObj[i + 1], col, em); }
+    else if (ty < 4.5) {
+      vec2 qs = rot(dv - SHD * 3.4, -A.z) / 1.25;
+      if (abs(qs.x) < 14.0 && abs(qs.y) < 14.0) col *= 1.0 - 0.24 * fd * (1.0 - ss(-1.0, 1.6, birdD(qs, flapOf(uObj[i + 1].x), uObj[i + 1].y)));
+    }
+  }
+  if (water > 0.5) for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 A = uObj[i];
+    if (floor(A.w + 0.001) < 1.5) { vec2 dv = p - A.xy; if (dot(dv, dv) < 3800.0) boatDraw(p, A, uObj[i + 1], col, em); }
+  }
+  // 海鸟：在最上面
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 A = uObj[i];
+    float ty = floor(A.w + 0.001);
+    if (ty > 3.5 && ty < 4.5) {
+      vec2 dv = p - A.xy;
+      if (dot(dv, dv) > 260.0) continue;
+      vec2 q = rot(dv, -A.z) / 1.25;
+      float d = birdD(q, flapOf(uObj[i + 1].x), uObj[i + 1].y), cov = 1.0 - ss(-0.25, 0.4, d);
+      vec3 bc = mix(vec3(0.97), vec3(0.78, 0.82, 0.86), ss(2.5, 4.0, abs(q.y)));
+      bc = mix(bc, vec3(0.17, 0.19, 0.22), ss(6.6, 8.0, abs(q.y)) * ss(-1.0, -3.0, q.x));
+      col = mix(col, bc, cov * ss(0.0, 1.0, (A.w - ty) / 0.99));
+    }
+  }
+  col = moon(col, uNight);
+  // 月光碎金
+  if (uNight > 0.01) {
+    float x = (p.x - uRes.x * 0.68 - (p.y - uRes.y * 0.5) * 0.18) / (45.0 + p.y * 0.1);
+    float ln = exp(-x * x);
+    em += vec3(0.75, 0.88, 1.0) * (ln * sparkle(p * 1.3 + 40.0) * 1.1 + ln * 0.07 * (0.6 + crest)) * wk * uNight;
+  }
+  return col + em;
+}
+`,
+  objects: [],
+  boats: [],
+  sync(first) {
+    const want = Math.round(P.boats);
+    this.boats.forEach((b, k) => { b.dead = k >= want; });
+    while (this.boats.length < want) {
+      let x = 0, y = 0;
+      for (let k = 0; k < 60; k++) { x = SAFE.l + Math.random() * (W - SAFE.l - SAFE.r); y = SAFE.t + Math.random() * (H - SAFE.t - SAFE.b); if (curS(x, y) > 90) break; }
+      this.boats.push({ x, y, a: Math.random() * 6.28, ph: Math.random() * 99, sz: 0.95 + Math.random() * 0.4, ci: Math.floor(Math.random() * 4), v: 14, turn: 0, sa: 0.6, lf: 0, vis: first ? 1 : 0, dead: false });
+    }
+  },
+  init() {
+    this.life = makeLife([
+      { type: 3, n: () => 5, speed: 34, turn: 0.9, mode: 'any', avoid: 90, flock: true, groups: 2, flockR: 140, sepR: 34, wander: 0.7 },     // 海豚
+      { type: 4, n: () => 5, speed: 42, turn: 0.55, mode: 'day', wrap: true, flock: true, groups: 2, flockR: 220, sepR: 50, wander: 0.6 },   // 海鸥（滑翔）
+    ]);
+    this.sync(true);
+  },
+  onSettings() { this.sync(false); },
+  onResize() { this.boats.length = 0; this.sync(true); if (this.life) this.life.reset(); },
+  step(dt, t) {
+    const WIND = 0.62, PI = Math.PI;
+    const angd = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const sst = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    for (const b of this.boats) {
+      // 岛在船底下冒出来（图标挪过来）：船和航迹很快淡出，再在开阔水面上慢慢出现
+      if (b.vis === undefined) b.vis = 1;
+      if (!b.lost && curS(b.x, b.y) < 34) b.lost = true;
+      b.vis = Math.max(0, Math.min(1, b.vis + (b.lost || b.dead ? -(b.lost ? 2.2 : 0.8) : 0.5) * dt));
+      if (b.lost && b.vis <= 0) {
+        let x = b.x, y = b.y;
+        for (let k = 0; k < 80; k++) { x = SAFE.l + 80 + Math.random() * (W - SAFE.l - SAFE.r - 160); y = SAFE.t + 80 + Math.random() * (H - SAFE.t - SAFE.b - 160); if (curS(x, y) > 110) break; }
+        Object.assign(b, { x, y, a: Math.random() * 6.28, turn: 0, lost: false });
+      }
+      let a = b.a, steer = (vnoise(t * 0.07 + b.ph, b.ph, 4) - 0.5) * 0.9;
+      const probe = (da, L) => curS(b.x + Math.cos(a + da) * L, b.y + Math.sin(a + da) * L);
+      const f = probe(0, 120), l = probe(-0.6, 120), r = probe(0.6, 120);
+      if (f < 80 || l < 60 || r < 60) steer += (r > l ? 1 : -1) * (1 + (80 - Math.min(f, 80)) / 80);
+      if (b.x < SAFE.l + 60 || b.x > W - SAFE.r - 60 || b.y < SAFE.t + 60 || b.y > H - SAFE.b - 60) steer += angd(a, Math.atan2(H / 2 - b.y, W / 2 - b.x)) * 1.2;
+      for (const o of this.boats) if (o !== b) { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy); if (d < 140) steer += (angd(a, Math.atan2(dy, dx)) > 0 ? -1 : 1) * (1 - d / 140) * 1.5 * (Math.cos(angd(a, Math.atan2(dy, dx))) > 0 ? 1 : 0); }
+      // 不顶风、不正顺风
+      const rel = angd(a, WIND), ar = Math.abs(rel);
+      if (ar > 2.55) steer += Math.sign(rel) * (ar - 2.55) * 3;
+      if (ar < 0.35) steer -= Math.sign(rel || 1) * (0.35 - ar) * 3;
+      const raw = Math.max(-0.8, Math.min(0.8, steer));
+      b.turn += (raw - b.turn) * Math.min(1, dt * 1.5);
+      a += b.turn * dt;
+      b.a = a = Math.atan2(Math.sin(a), Math.cos(a));
+      const sat = Math.sign(rel || 1) * (0.08 + 1.2 * Math.pow(Math.max(0, 1 - ar / PI), 1.1));
+      const lfT = Math.max(sst(2.35, 2.75, ar), sst(0.12, 0.35, Math.abs(b.turn)) * 0.9, sst(0.2, 0.6, Math.abs(sat - b.sa)) * 0.7);
+      b.sa += (sat - b.sa) * Math.min(1, dt * 1.2);
+      b.lf += (lfT - b.lf) * Math.min(1, dt * 2.5);
+      b.v += (17 * (1 - 0.45 * b.lf) - b.v) * Math.min(1, dt * 0.8);
+      b.x += Math.cos(a) * b.v * dt; b.y += Math.sin(a) * b.v * dt;
+    }
+    while (this.boats.length && this.boats[this.boats.length - 1].dead && this.boats[this.boats.length - 1].vis <= 0) this.boats.pop();
+    this.life.step(dt, t);
+    { const C = window.SCAPE_CURSOR, am = C && C.amt ? C.amt() : 1;
+      if (C && C.seen && C.on('life')) {
+        const sp = Math.hypot(C.vx, C.vy);
+        if (sp > 250) for (const g of this.life.agents) {
+          if (g.vis < 0.3) continue;
+          const cx = (C.x + C.vx * 0.05) - g.x, cy = (C.y + C.vy * 0.05) - g.y, cd = Math.hypot(cx, cy);
+          if (cd < 220) {
+            const k = (1 - cd / 220) * Math.min(1, sp / 900), away = Math.atan2(-cy, -cx);
+            g.a += angd(g.a, away) * Math.min(1, dt * 3 * am * k);
+            g.v += k * 40 * am * dt;
+          }
+        }
+      } }
+    // 海豚和海鸥躲开靠近的船：缓缓转向
+    for (const g of this.life.agents) {
+      if (g.vis < 0.3) continue;
+      for (const b of this.boats) {
+        if (b.vis < 0.5) continue;
+        const dx = g.x - b.x, dy = g.y - b.y, d = Math.hypot(dx, dy), R = g.sp.type === 3 ? 120 : 140;
+        if (d < R) g.a += angd(g.a, Math.atan2(dy, dx)) * (1 - d / R) * Math.min(1, dt * 2.5);
+      }
+    }
+    const obj = [];
+    for (const b of this.boats) {
+      obj.push([b.x, b.y, b.a, 1 + 0.99 * b.vis]);
+      obj.push([b.sa, b.sz + b.ci * 10, b.turn / Math.max(b.v, 6), 9 + 0.99 * b.lf]);
+    }
+    for (const g of this.life.agents) {
+      if (g.vis < 0.01 || obj.length > 44) continue;
+      if (g.sp.type === 3) {                                 // 海豚：一群大致同时浮出水面，其余时间只剩水下的暗影
+        const c = (((t / 11 + (g.grp || 0) * 0.37 + ((g.ph * 7.31) % 1) * 0.05) % 1) + 1) % 1;
+        const surf = c < 0.3 ? Math.pow(Math.sin(PI * c / 0.3), 1.3) : 0;
+        obj.push([g.x, g.y, g.a, 3 + surf * 0.99]); obj.push([g.ph, 0, Math.min(1, g.vis), 9]);
+      } else {
+        // 海鸥的侧倾：随转弯角速度平滑变化
+        const rate = g.pa === undefined ? 0 : angd(g.pa, g.a) / Math.max(dt, 1e-3);
+        g.pa = g.a; g.bank = (g.bank || 0) + (Math.max(-1, Math.min(1, rate / 0.5)) - (g.bank || 0)) * Math.min(1, dt * 2.5);
+        obj.push([g.x, g.y, g.a, 4 + Math.min(1, g.vis) * 0.99]); obj.push([g.ph, g.bank, 0, 9]);
+      }
+    }
+    this.objects = obj;
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>
