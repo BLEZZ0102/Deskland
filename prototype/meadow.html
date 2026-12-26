@@ -895,7 +895,14 @@ function resize() {
   allocField();
 }
 
-const T0 = performance.now();
+// 动画时钟：只在播放时走，暂停期间停住；恢复时从停下的那一帧接着动
+let animMs = 0, animLast = -1;
+function animClock(now) {
+  if (animLast >= 0 && !paused) animMs += Math.min(Math.max(now - animLast, 0), 100);
+  animLast = now;
+  return animMs / 1000;
+}
+let animSec = 0;
 let lastT = 0, fpsEMA = 0, frameN = 0, frameMs = 0;
 const px = new Uint8Array(4);
 let paused = false;                              // 宿主通知：前台窗口最大化 / 全屏 → 暂停
@@ -921,7 +928,8 @@ function draw(now) {
   // 官网不加载人物脚本，沿用原来的草地着色器和开销。
   if(actor&&!actorPR)actorPR=program(FS.replace('#version 300 es','#version 300 es\n#define MEADOW_ACTOR'));
   // 两次绘制共享本帧云数据，不额外重算、上传云团。
-  uploadCircles((now - T0) / 1000);
+  animSec = animClock(now);
+  uploadCircles(animSec);
   const render=(renderer,withCat)=>{
     const { p, U } = renderer;
     gl.useProgram(p);
@@ -936,7 +944,7 @@ function draw(now) {
     gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
     gl.uniform1f(U.uStep, STEP);
     gl.uniform1f(U.uMix, curMix);
-    gl.uniform1f(U.uTime, (now - T0) / 1000);
+    gl.uniform1f(U.uTime, animSec);
     gl.uniform1f(U.uDebug, P.debug ? 1 : 0);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, circTex); gl.uniform1i(U.uCirc, 3);
     gl.uniform2f(U.uCGrid, cgW, cgH); gl.uniform1f(U.uCellG, CELL_G);
