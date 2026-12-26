@@ -92,7 +92,7 @@ function createMeadowCatScene() {
     if(!ready||!routeState)return null;
     const next=[layout,seed].join(',');
     if(next!==signature){
-      signature=next;place=meadowCatChoosePlace(routeState,W,H,TASKBAR,seed,icons,P.sigma);
+      signature=next;place=meadowCatChoosePlace(routeState,W,H,TASKBAR,seed,icons.concat(typeof widgets==='undefined'?[]:widgets),P.sigma);
     }
     if(!place)return null;
     const size=place.size,rect=[place.x-size/2,place.y-size/2,size,size],shadow=[size*.045,size*.06];

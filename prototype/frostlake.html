@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Frost Lake</title>
+<!-- 冰湖（自制）：俯看冬天结冰的湖。图标落在积雪的小岛上（风吹出的雪脊、蓝色的软影子、盖着雪的松树），湖面是清澈的黑冰：裂纹、冻住的气泡、风吹的雪痕、滑冰留下的刻痕。
+     白天：雪兔在岛上蹦跳、乌鸦掠过、溜冰的人画出一圈圈会渐渐淡掉的刻痕；夜里：北极狐出来巡游、雪鸮无声滑翔，极光在冰面上流动，木屋的窗亮着，溜冰的人提着灯。 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['冰面霜雾', 'Frost breath', '光标划过冰面时留下一团渐渐散去的霜雾', 'A faint frosty haze trails the cursor across the ice'], push: ['吹散飘雪', 'Snow scatter', '快速移动的光标把飘落的雪花吹开', 'A fast cursor blows the falling snow aside'], life: ['溜冰人反应', 'Skaters react', '溜冰的人避开快速的光标', 'Skaters veer away from a fast cursor'] },
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
+  bg: '#0b1a22',
+  defaults: { cursor: 1, sigma: 58, warp: 40, trees: 0.6, cracks: 0.6, snowfall: 0.5, aurora: 0.7, skaters: 2, critters: 2, birds: 2 },
+  uni: ['trees', 'cracks', 'snowfall', 'aurora'],
+  glsl: `
+#define TREES uP[0]
+#define CRACKS uP[1]
+#define SNOWF uP[2]
+#define AUR uP[3]
+const vec3 SN_L = vec3(0.90, 0.945, 0.985), SN_M = vec3(0.74, 0.82, 0.93), SN_D = vec3(0.50, 0.62, 0.82);
+const vec2 LD = vec2(-0.6, -0.8);          // 朝向光源（左上）
+
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float sdBox(vec2 q, vec2 h) { vec2 d = abs(q) - h; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float sdE(vec2 q, vec2 c, vec2 r) { return (length((q - c) / r) - 1.0) * min(r.x, r.y); }
+float sdCap(vec2 q, vec2 a, vec2 b, float ra, float rb) { vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - mix(ra, rb, h); }
+float cov(float d) { return ss(0.6, -0.6, d); }
+
+vec2 cabinPos() {
+  vec2 c = vec2(uRes.x * (0.70 + 0.14 * fract(uSeed * 3.1)), uRes.y * (0.60 + 0.12 * fract(uSeed * 7.7)));
+  c.y = min(c.y, uRes.y - uSafe.z - 104.0);
+  return c;
+}
+float cabinAng() { return -0.28 + 0.4 * fract(uSeed * 1.3); }
+
+// 陆地距离：图标岛 + 湖四周的雪岸 + 木屋岛（负数在陆地上）
+float landSD(vec2 p) {
+  float f = field(p);
+  float e = min(min(p.x, uRes.x - p.x), min(p.y, uRes.y - p.y));
+  float ew = 6.0 + 54.0 * ss(0.35, 0.8, N(p, 800.0).r);
+  float cd = length((p - cabinPos()) * vec2(1.0, 1.12)) - (56.0 + 20.0 * N(p, 300.0).g);
+  return smin(smin(f, e - ew, 30.0), cd, 30.0);
+}
+float landS(vec2 p) { return landSD(p) + (N(p, 220.0).g - 0.5) * 14.0 + (N(p, 64.0).b - 0.5) * 2.0; }
+
+// 雪面高度：岸边堆起雪垄，里面是风吹出的缓坡和细小的雪脊
+float snowH(vec2 q, float s) {
+  float bank = ss(3.0, -9.0, s) * (1.0 - 0.55 * ss(-10.0, -42.0, s));
+  float rip = sin(rot(q, 0.5).y * 0.23 + N(q, 220.0).g * 12.0 + N(q, 70.0).r * 3.0);
+  return bank * 1.1 + 0.6 * N(q, 520.0).r + 0.3 * N(q, 260.0).g + 0.004 * rip;
+}
+
+vec2 vor(vec2 p, float G) {
+  vec2 c0 = floor(p / G); float d1 = 1e9, d2 = 1e9;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    vec2 cp = (c + vec2(hash2(c + 1.3), hash2(c + 7.9))) * G;
+    float d = length(p - cp);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return vec2(d2 - d1, d1);
+}
+
+// 以前的人在冰上滑出的圆弧刻痕（双线，断断续续）
+float scratches(vec2 p) {
+  const float G = 360.0;
+  vec2 c0 = floor(p / G); float r = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    for (int k = 0; k < 2; k++) {
+      float fk = float(k);
+      if (hash2(c + fk * 9.1 + 3.3) > 0.6) continue;
+      vec2 cp = (c + vec2(hash2(c + fk * 3.7 + 1.1), hash2(c + fk * 5.3 + 2.2))) * G;
+      float R = 45.0 + 150.0 * hash2(c + fk * 2.9 + 4.4);
+      float a0 = hash2(c + fk * 6.1 + 5.5) * 6.283, len = 1.4 + 3.0 * hash2(c + fk * 1.9 + 6.6);
+      vec2 q = rot(p - cp, hash2(c + fk * 4.1 + 8.1) * 6.283) * vec2(1.0, 0.55 + 0.45 * hash2(c + fk * 7.3 + 2.7));
+      float d = length(q);
+      if (abs(d - R) > 4.0) continue;
+      float da = mod(atan(q.y, q.x) - a0, 6.283);
+      float fade = ss(0.0, 0.35, da) * ss(len, len - 0.6, da);
+      float dd = abs(d - R + (N(p, 50.0).r - 0.5) * 3.0);
+      r = max(r, (1.0 - ss(0.2, 0.9, abs(dd - 1.2))) * fade);
+    }
+  }
+  return r * ss(0.3, 0.5, N(p, 34.0).g);
+}
+
+// 冰里冻住的气泡：小的成串，偶尔有一个大的“饼状”气泡带放射裂纹；返回 (亮边, 暗心)
+vec2 bubbles(vec2 p, float dens) {
+  vec2 res = vec2(0.0);
+  { // 小气泡
+    const float G = 22.0;
+    vec2 c0 = floor(p / G);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      vec2 cp = (c + 0.15 + 0.7 * vec2(hash2(c + 1.1), hash2(c + 2.2))) * G;
+      if (hash2(c + 3.3) > 0.2 * dens * (0.3 + 1.4 * ss(0.4, 0.7, N(cp, 380.0).b))) continue;
+      float R = 1.0 + 2.4 * hash2(c + 4.4);
+      vec2 q = rot(p - cp, hash2(c + 5.5) * 6.283) / vec2(1.0, 0.72);
+      float d = length(q) - R;
+      res.x = max(res.x, (1.0 - ss(0.0, 1.0, abs(d + 0.2))) * 0.9 + ss(0.4, -0.4, length(q - vec2(-R * 0.35, -R * 0.35)) - R * 0.25) * 0.5);
+      res.y = max(res.y, ss(0.3, -0.8, d));
+    }
+  }
+  { // 大饼状气泡
+    const float G = 120.0;
+    vec2 c0 = floor(p / G);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + 13.3) > 0.2 * dens) continue;
+      vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 11.1), hash2(c + 12.2))) * G;
+      float R = 7.0 + 10.0 * hash2(c + 14.4);
+      vec2 q = p - cp;
+      float d = length(q) - R;
+      if (d > 2.0) continue;
+      float ang = atan(q.y, q.x);
+      float spoke = ss(0.12, 0.0, abs(sin(ang * 3.0 + hash2(c) * 6.0))) * ss(R * 1.05, R * 0.2, length(q)) * 0.7;
+      float ring = (1.0 - ss(0.0, 1.1, abs(d + 0.3))) + (1.0 - ss(0.0, 0.9, abs(length(q) - R * 0.55))) * 0.6;
+      res.x = max(res.x, ring * 0.8 + spoke);
+      res.y = max(res.y, ss(0.3, -1.0, d) * 0.7);
+    }
+  }
+  return res;
+}
+
+// 盖着雪的松树（俯看：层层向外展开的枝叶，雪压在枝头）
+vec4 treeAt(vec2 c, vec2 cb) {
+  const float G = 52.0;
+  vec2 cp = (c + 0.5 + (vec2(hash2(c + 1.7), hash2(c + 4.1)) - 0.5) * 0.55) * G;
+  float dens = TREES * 0.95 * (0.06 + 1.2 * ss(0.44, 0.62, N(cp, 420.0).a));
+  if (hash2(c + 9.3) > dens) return vec4(0.0);
+  float ls = landSD(cp) + (N(cp, 220.0).g - 0.5) * 14.0;
+  if (ls > -7.0 || ls < -40.0 || length(cp - cb) < 54.0) return vec4(0.0);
+  return vec4(cp, 14.0 + 8.0 * hash2(c + 6.2), hash2(c + 2.2));
+}
+vec4 pine(vec2 p, vec4 t) {
+  vec2 q = p - t.xy; float R = t.z, d = length(q);
+  if (d > R * 1.05) return vec4(0.0);
+  float ang = atan(q.y, q.x), rt = t.w * 6.283;
+  float r1 = R * (0.80 + 0.20 * pow(0.5 + 0.5 * cos(9.0 * (ang + rt)), 1.4));
+  float r2 = R * 0.70 * (0.80 + 0.20 * pow(0.5 + 0.5 * cos(9.0 * (ang + rt) + 3.1416), 1.4));
+  float r3 = R * 0.40;
+  vec3 c = vec3(0.055, 0.16, 0.16);
+  c = mix(c, vec3(0.085, 0.23, 0.20), ss(r2 + 0.6, r2 - 0.6, d));
+  c = mix(c, vec3(0.12, 0.30, 0.24), ss(r3 + 0.6, r3 - 0.6, d));
+  c *= 1.0 - 0.35 * ss(r2 + 3.0, r2 + 0.3, d) * ss(r2 - 0.2, r2 + 0.6, d) - 0.3 * ss(r3 + 3.0, r3 + 0.3, d) * ss(r3 - 0.2, r3 + 0.6, d);
+  c *= 0.92 + 0.08 * cos(rt * 3.0 + ang * 16.0);
+  float lit = clamp(dot(q / max(d, 0.5), LD) * 0.5 + 0.5, 0.0, 1.0);
+  c *= 0.72 + 0.55 * lit;
+  float sn = ss(0.50, 0.66, N(p, 14.0).r * 0.3 + lit * 0.62 + (1.0 - d / R) * 0.12 - 0.08);
+  sn = max(sn, ss(r3 * 0.6, 0.0, d) * 0.9);
+  c = mix(c, mix(vec3(0.60, 0.70, 0.87), vec3(0.96, 0.98, 1.0), lit), sn * 0.92);
+  return vec4(c, ss(r1 + 0.6, r1 - 0.6, d));
+}
+
+// 雪地上的兔子脚印：一串一串曲折的小点
+float tracks(vec2 p) {
+  const float G = 130.0;
+  vec2 c0 = floor(p / G); float m = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + 21.1) > 0.4) continue;
+    vec2 cp = (c + vec2(hash2(c + 22.2), hash2(c + 23.3))) * G;
+    float ang = hash2(c + 24.4) * 6.283, len = 60.0 + 80.0 * hash2(c + 25.5);
+    vec2 q = rot(p - cp, -ang);
+    if (q.x < 0.0 || q.x > len || abs(q.y) > 22.0) continue;
+    float l = q.y - sin(q.x * 0.035 + hash2(c) * 6.0) * 14.0;
+    float k = floor(q.x / 11.0 + 0.5), ft = q.x - k * 11.0;
+    float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+    m = max(m, ss(1.9, 0.7, length(vec2(ft * 0.8, l - side * 2.6))) * ss(len, len * 0.8, q.x));
+  }
+  return m;
+}
+
+// 木屋（俯看：雪压的双坡屋顶、露出一条南墙、烟囱、柴堆）
+vec3 cabinLayer(vec2 p, vec2 cb, vec3 col) {
+  vec2 d0 = p - cb;
+  if (dot(d0, d0) > 3600.0) return col;
+  float ca = cabinAng();
+  vec2 q = rot(d0, -ca);
+  float shd = sdBox(rot(d0 - vec2(7.0, 10.0), -ca), vec2(27.0, 21.0));
+  col = mix(col, col * vec3(0.50, 0.60, 0.82), ss(5.0, -3.0, shd) * 0.65);
+  // 柴堆
+  float wp = sdBox(q - vec2(-36.0, 9.0), vec2(5.0, 6.0));
+  vec3 wc = mix(vec3(0.42, 0.28, 0.17), vec3(0.62, 0.46, 0.30), step(0.5, fract(q.y * 0.28)));
+  wc = mix(wc, vec3(0.90, 0.94, 0.99), ss(-5.0, -1.0, q.x + 36.0) * 0.6 + 0.25);
+  col = mix(col, wc, cov(wp));
+  // 南墙
+  float wall = sdBox(q - vec2(0.0, 2.5), vec2(27.0, 19.5));
+  vec3 wcol = vec3(0.36, 0.22, 0.15) * (0.88 + 0.12 * step(0.5, fract(q.x * 0.17)));
+  wcol = mix(wcol, vec3(0.20, 0.30, 0.38), cov(sdBox(q - vec2(-3.0, 19.7), vec2(3.4, 1.7))));
+  wcol = mix(wcol, vec3(0.20, 0.30, 0.38), cov(sdBox(q - vec2(12.0, 19.7), vec2(3.4, 1.7))));
+  wcol = mix(wcol, vec3(0.16, 0.10, 0.08), cov(sdBox(q - vec2(-14.0, 19.5), vec2(2.3, 2.5))));
+  col = mix(col, wcol, cov(wall));
+  // 屋顶：北坡向阳，南坡在蓝色的影子里
+  float roof = sdBox(q, vec2(27.0, 17.0));
+  vec3 rc = q.y < 0.0 ? vec3(0.93, 0.96, 1.0) : vec3(0.70, 0.79, 0.93);
+  rc *= 0.96 + 0.04 * sin(q.y * 1.6);
+  rc = mix(rc, vec3(0.34, 0.26, 0.24), ss(-1.8, -0.3, roof) * 0.7);          // 屋檐边露出一点黑瓦
+  rc = mix(rc, rc * 0.82, ss(1.3, 0.0, abs(q.y)));                            // 屋脊
+  rc = mix(rc, rc * vec3(0.8, 0.86, 0.96), ss(0.55, 0.8, N(p, 14.0).g) * 0.4);
+  col = mix(col, rc, cov(roof));
+  // 烟囱
+  vec2 ch = q - vec2(12.0, -7.0);
+  col = mix(col, rc * 0.6, cov(sdBox(ch - vec2(2.2, 2.8), vec2(3.0))) * 0.6);
+  col = mix(col, vec3(0.50, 0.26, 0.22), cov(sdBox(ch, vec2(3.0))));
+  col = mix(col, vec3(0.93, 0.96, 1.0), cov(sdBox(ch + vec2(0.4, 0.4), vec2(2.1))));
+  return col;
+}
+
+vec4 scene(vec2 p) {
+  float s = landS(p);
+  float a = ss(-1.0, 1.0, s);
+  vec2 cb = cabinPos();
+  vec3 snow = SN_M, ice = vec3(0.0);
+
+  if (a < 0.999) {
+    float H0 = snowH(p, s);
+    vec2 p1 = p + LD * 5.0;
+    float H1 = snowH(p1, landS(p1));
+    float lit = clamp(0.62 + (H0 - H1) * 3.2 + (H0 - 0.6) * 0.3, 0.0, 1.0);
+    snow = lit < 0.5 ? mix(SN_D, SN_M, lit * 2.0) : mix(SN_M, SN_L, (lit - 0.5) * 2.0);
+    snow *= 1.0 - 0.10 * ss(-28.0, -70.0, s);                                  // 图标下面踩实、发蓝
+    snow = mix(snow, snow * vec3(0.72, 0.8, 0.93), tracks(p) * ss(-8.0, -20.0, s) * 0.7);
+    snow *= 1.0 + grain(p) * 0.006;
+  }
+
+  if (a > 0.001) {
+    float n1 = N(p, 700.0).r, n2 = N(p + 31.0, 260.0).g;
+    ice = mix(vec3(0.030, 0.075, 0.105), vec3(0.055, 0.13, 0.17), n1);
+    ice = mix(ice, vec3(0.06, 0.17, 0.21), ss(0.55, 0.8, n2) * 0.5);
+    float shallow = ss(130.0, 0.0, s);
+    ice = mix(ice, vec3(0.20, 0.36, 0.42), shallow * 0.5 * (0.4 + n2));       // 近岸的冰厚一点、发白
+    ice = mix(ice, vec3(0.62, 0.78, 0.86), ss(12.0, 0.0, s) * 0.55);          // 贴岸一圈霜
+    // 岸上的雪垄在冰上的影子
+    float sh = 0.0;
+    if (s < 40.0) { vec2 p2 = p + LD * 9.0; sh = ss(2.0, -6.0, landS(p2)); }
+    ice *= 1.0 - 0.45 * sh;
+    // 滑冰的刻痕
+    float scr = scratches(p);
+    ice = mix(ice, vec3(0.55, 0.68, 0.76), scr * 0.5);
+    // 裂纹：大裂缝 + 分叉的小裂缝，只在一些区域出现，近岸更密
+    vec2 cw = p + (N(p, 90.0).rg - 0.5) * 14.0 + (N(p, 300.0).ba - 0.5) * 40.0;
+    float m1 = ss(0.62 - 0.4 * CRACKS, 0.80 - 0.4 * CRACKS, N(p + 77.0, 420.0).r + 0.18 * ss(70.0, 0.0, s));
+    float cr = 0.0, core = 0.0;
+    if (m1 > 0.001) {
+      float e1 = vor(cw, 150.0).x;
+      cr = (1.0 - ss(0.0, 2.2, e1)) * m1;
+      core = (1.0 - ss(0.0, 0.8, e1)) * m1;
+      float m2 = ss(0.5, 0.75, N(p + 9.0, 160.0).b) * m1;
+      if (m2 > 0.001) {
+        float e2 = vor(cw * 1.0 + 40.0, 46.0).x;
+        cr = max(cr, (1.0 - ss(0.0, 1.5, e2)) * m2 * 0.7);
+        core = max(core, (1.0 - ss(0.0, 0.5, e2)) * m2 * 0.6);
+      }
+    }
+    ice = mix(ice, vec3(0.66, 0.82, 0.90), cr * 0.5);
+    ice = mix(ice, vec3(0.01, 0.03, 0.045), core * 0.55);
+    // 冻住的气泡
+    vec2 bb = bubbles(p, 0.5 + 0.8 * CRACKS);
+    ice = mix(ice, ice * 0.45, bb.y * 0.7);
+    ice = mix(ice, vec3(0.72, 0.86, 0.93), clamp(bb.x, 0.0, 1.0) * 0.6);
+    // 风吹到冰上的雪痕：顺风的细长条，靠岸更多
+    vec2 w = rot(p, 0.5);
+    float st1 = ss(0.80, 0.92, N(vec2(w.x * 0.12, w.y), 14.0).r);
+    float st2 = ss(0.84, 0.94, N(vec2(w.x * 0.07 + 40.0, w.y), 7.0).g);
+    float near = ss(70.0, 0.0, s);
+    ice = mix(ice, vec3(0.80, 0.89, 0.95), clamp(st1 * 0.7 + st2 * 0.5, 0.0, 1.0) * near * 0.3);
+    ice *= 1.0 + grain(p) * 0.02;
+  }
+
+  vec3 col = mix(snow, ice, a);
+
+  // 松树：先画影子，再画树（树枝可以伸到冰上，所以在合成之后画）
+  float ta = 0.0;
+  if (s < 16.0 && s > -64.0) {
+    vec2 c0 = floor(p / 52.0);
+    float shd = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec4 t = treeAt(c0 + vec2(float(i), float(j)), cb);
+      if (t.z > 0.0) shd = max(shd, ss(1.0, 0.25, length(p - (t.xy + vec2(0.6, 0.8) * t.z * 1.0)) / (t.z * 1.0)));
+    }
+    col *= 1.0 - 0.5 * shd * vec3(0.9, 0.6, 0.25);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec4 t = treeAt(c0 + vec2(float(i), float(j)), cb);
+      if (t.z > 0.0) { vec4 pn = pine(p, t); col = mix(col, pn.rgb, pn.a); ta = max(ta, pn.a); }
+    }
+  }
+  col = cabinLayer(p, cb, col);
+  return vec4(col, a * (1.0 - ta));
+}
+
+/* ---------------- 动的部分 ---------------- */
+
+// 极光：两条缓缓起伏的光幔，竖条状的光线沿着幔滑动，在冰面上留下倒影
+vec3 aurora(vec2 p) {
+  float t = uTime;
+  vec2 d = normalize(vec2(1.0, 0.28)), n = vec2(-d.y, d.x);
+  float u = dot(p, d), v = dot(p, n);
+  float vc = dot(uRes * 0.5, n);
+  vec3 sum = vec3(0.0);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float v0 = vc + (fk - 0.5) * 360.0 + 90.0 * sin(u * 0.0045 + t * 0.18 + fk * 2.0) + 40.0 * sin(u * 0.011 - t * 0.35 + fk * 5.0);
+    float w = v - v0;
+    float band = ss(-16.0, 0.0, w) * exp(-max(w, 0.0) / (140.0 + 40.0 * fk));
+    float rays = 0.35 + 0.9 * N(vec2(u + t * (12.0 + 5.0 * fk), 3.0 * fk + 1.0), 80.0).g;
+    rays *= 0.6 + 0.8 * N(vec2(u * 1.9 - t * 18.0, 9.0 + fk), 28.0).r;
+    float pulse = 0.7 + 0.3 * sin(t * 0.45 + u * 0.008 + fk * 2.4);
+    vec3 c = mix(vec3(0.10, 1.0, 0.50), vec3(0.50, 0.28, 0.95), ss(30.0, 230.0, w));
+    c = mix(c, vec3(0.10, 0.80, 0.85), ss(-16.0, -2.0, w) * 0.4);
+    sum += c * band * rays * pulse * (fk < 0.5 ? 1.0 : 0.7);
+  }
+  return sum;
+}
+float stars(vec2 p) {
+  vec2 g = floor(p / 14.0); float h = hash2(g + 3.7);
+  if (h > 0.07) return 0.0;
+  vec2 sp = (g + 0.2 + 0.6 * vec2(hash2(g + 1.1), hash2(g + 8.8))) * 14.0;
+  float d = length(p - sp), big = step(h, 0.008);
+  float tw = 0.55 + 0.45 * sin(uTime * (1.5 + 30.0 * h) + h * 90.0);
+  float br = 0.35 + 0.65 * hash2(g + 4.4);
+  return (exp(-d * d * (1.6 - 1.0 * big)) * br * tw) * (1.0 + 1.2 * big);
+}
+// 阵风：雪花和炊烟共用同一个风场，一起被吹歪
+float gust() { return 0.5 + 0.5 * sin(uTime * 0.21) * sin(uTime * 0.53 + 1.3); }
+float flakes(vec2 p) {
+  float s = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k), gs = 34.0 + 28.0 * fk;
+    vec2 q = p - vec2(uTime * (9.0 + 6.0 * fk) + sin(uTime * 0.3 + fk) * 14.0 + gust() * 26.0 * (1.0 + fk), uTime * (22.0 + 15.0 * fk)) + fk * 57.0;
+    vec2 cell = floor(q / gs);
+    float fl = hash2(cell + fk * 17.0);
+    if (fl > SNOWF * (0.95 - 0.12 * fk)) continue;
+    vec2 pos = (cell + 0.3 + 0.4 * vec2(hash2(cell + 1.1), hash2(cell + 2.2))) * gs + vec2(sin(uTime * 0.9 + fl * 40.0) * gs * 0.08, cos(uTime * 0.7 + fl * 30.0) * gs * 0.04);
+    float r = (0.9 + 0.7 * fk) * (0.7 + 0.6 * hash2(cell + 5.5));
+    float bl = 0.5 + 0.9 * fk;
+    s = max(s, ss(r + bl, r - bl, length(q - pos)) * (0.75 - 0.14 * fk));
+  }
+  return s;
+}
+
+// 创造物编码：z = 朝向 + 7 * (编号 + 4 * 是否在动)；w = 种类 + 可见度 * 0.99
+// 种类：0 雪兔  1 北极狐  2 乌鸦  3 雪鸮  5 溜冰的人  10+ 冰痕点（w 的小数部分是淡出的“年龄”）
+float hareBody(vec2 q, float air) {
+  q.x /= 1.0 + 0.10 * air;
+  vec2 a = vec2(q.x, abs(q.y));
+  float d = sdE(a, vec2(-3.5, 0.0), vec2(6.2, 5.0));
+  d = min(d, sdE(a, vec2(2.0, 0.0), vec2(6.5, 3.6)));
+  d = min(d, sdE(a, vec2(8.2, 0.0), vec2(3.6, 2.7)));
+  d = min(d, length(q - vec2(-9.8, 0.0)) - 1.9);
+  d = min(d, sdCap(a, vec2(-3.0, 4.0), vec2(-6.0 - 4.5 * air, 4.4), 1.2, 1.5));     // 后脚，腾空时蹬直
+  d = min(d, sdCap(a, vec2(5.0, 2.8), vec2(6.5 + 3.0 * air, 3.4), 1.0, 1.2));       // 前爪
+  return d;
+}
+vec3 hare(vec2 p, vec3 col, vec4 ob, float vis, float hd, float id, float mv) {
+  vec2 d = (p - ob.xy) / 1.6;
+  if (dot(d, d) > 500.0) return col;
+  float air = mv * pow(max(sin(uTime * 11.94 + id * 1.7), 0.0), 0.8);
+  float shd = hareBody(rot(d - vec2(2.5, 3.5) * (1.0 + 1.4 * air), -hd), 0.0);
+  col = mix(col, col * vec3(0.60, 0.70, 0.90), ss(1.5, -1.5, shd) * 0.55 * vis * (1.0 - 0.3 * air));
+  vec2 q = rot(d, -hd);
+  float db = hareBody(q, air);
+  vec2 lq = rot(LD, -hd);
+  vec3 fur = vec3(0.96, 0.96, 0.95);
+  fur = mix(fur, vec3(0.78, 0.83, 0.90), ss(-3.2, 0.0, db) * 0.7);
+  fur = mix(fur, vec3(0.84, 0.86, 0.90), ss(1.8, 3.8, abs(q.y)) * 0.0 + ss(-2.0, 1.0, -q.x) * 0.0);
+  fur += 0.05 * dot(q / 8.0, lq);
+  col = mix(col, fur, cov(db) * vis);
+  // 耳朵：贴在背上，随时抖一下；黑耳尖
+  float sp = 0.0 + 0.45 * ss(0.8, 1.0, sin(uTime * 1.3 + id * 5.0)) * (1.0 - mv);
+  vec2 a = vec2(q.x, abs(q.y));
+  float ear = sdCap(a, vec2(7.2, 1.3), vec2(1.8, 2.5 + sp * 2.0), 1.1, 0.7);
+  col = mix(col, vec3(0.90, 0.88, 0.88), cov(ear) * vis * step(0.0, d.x * 0.0 + 1.0));
+  col = mix(col, vec3(0.12, 0.12, 0.14), cov(length(a - vec2(1.8, 2.5 + sp * 2.0)) - 0.85) * vis);
+  col = mix(col, vec3(0.08, 0.07, 0.08), cov(length(a - vec2(9.6, 1.5)) - 0.55) * vis);
+  return col;
+}
+float foxBody(vec2 q, float mv, float id) {
+  vec2 a = vec2(q.x, abs(q.y));
+  float d = sdE(a, vec2(-1.0, 0.0), vec2(8.5, 3.8));
+  d = min(d, sdE(a, vec2(8.5, 0.0), vec2(4.2, 2.9)));
+  d = min(d, sdE(a, vec2(12.8, 0.0), vec2(3.2, 1.4)));
+  float sw = sin(uTime * 2.0 + id * 2.0) * (1.0 + mv * 1.2);
+  vec2 t1 = vec2(-8.0, 0.0), t2 = vec2(-14.0, 0.8 * sw), t3 = vec2(-20.0, 2.2 * sw);
+  d = min(d, min(sdCap(q, t1, t2, 3.2, 4.4), sdCap(q, t2, t3, 4.4, 2.6)));
+  return d;
+}
+vec3 fox(vec2 p, vec3 col, vec4 ob, float vis, float hd, float id, float mv) {
+  vec2 d = (p - ob.xy) / 1.5;
+  if (dot(d, d) > 700.0) return col;
+  float shd = foxBody(rot(d - vec2(3.0, 4.0), -hd), 0.0, id);
+  col = mix(col, col * vec3(0.60, 0.70, 0.90), ss(1.5, -1.5, shd) * 0.55 * vis);
+  vec2 q = rot(d, -hd);
+  float g = uTime * 16.3 + id * 1.9;
+  // 爪子：对角小跑
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k), sy = (k & 1) == 0 ? 1.0 : -1.0, fr = k < 2 ? 1.0 : -1.0;
+    float ph = g + ((k == 0 || k == 3) ? 0.0 : 3.1416);
+    vec2 pw = vec2(fr * 5.0 + 2.6 * sin(ph) * mv, sy * 3.9);
+    col = mix(col, vec3(0.74, 0.79, 0.88), cov(sdE(q, pw, vec2(2.2, 1.3))) * vis);
+  }
+  float db = foxBody(q, mv, id);
+  vec3 fur = vec3(0.94, 0.94, 0.95);
+  fur = mix(fur, vec3(0.80, 0.84, 0.90), ss(-3.0, 0.0, db) * 0.6);
+  fur = mix(fur, vec3(0.86, 0.88, 0.92), ss(0.0, -9.0, q.x + 8.0) * ss(14.0, 20.0, -q.x) * 0.0);
+  fur = mix(fur, vec3(0.76, 0.79, 0.85), ss(-12.5, -20.0, q.x) * 0.6);
+  fur = mix(fur, vec3(0.86, 0.88, 0.92), ss(2.2, 0.0, abs(q.y)) * ss(-9.0, -2.0, q.x) * 0.5);
+  col = mix(col, fur, cov(db) * vis);
+  vec2 a = vec2(q.x, abs(q.y));
+  col = mix(col, vec3(0.45, 0.48, 0.55), cov(sdE(a, vec2(6.4, 2.7), vec2(1.7, 1.2))) * vis);     // 耳朵
+  col = mix(col, vec3(0.08, 0.09, 0.10), cov(length(a - vec2(10.5, 1.4)) - 0.55) * vis);          // 眼睛
+  col = mix(col, vec3(0.04, 0.04, 0.05), cov(length(q - vec2(15.7, 0.0)) - 1.05) * vis);          // 鼻子
+  return col;
+}
+float birdD(vec2 q, float ph, float span, float glide) {
+  float d = sdE(q, vec2(0.0), vec2(span * 0.42, span * 0.17));
+  d = min(d, length(q - vec2(span * 0.46, 0.0)) - span * 0.15);
+  d = min(d, sdCap(q, vec2(-span * 0.35, 0.0), vec2(-span * 0.85, 0.0), span * 0.08, span * 0.2));
+  float phi = mix(0.9 * sin(ph), 0.12, glide), c = cos(phi);
+  vec2 a = vec2(q.x, abs(q.y));
+  vec2 tip = vec2(-span * (0.10 + 0.22 * abs(sin(phi))), span * (0.14 + 0.95 * c));
+  d = min(d, sdCap(a, vec2(span * 0.12, span * 0.10), tip, span * 0.17, span * 0.05));
+  return d;
+}
+vec3 bird(vec2 p, vec3 col, vec4 ob, float vis, float hd, float id, float typ) {
+  bool owl = typ > 2.5;
+  float span = owl ? 23.0 : 15.0;
+  vec2 d = p - ob.xy;
+  vec2 off = owl ? vec2(10.0, 14.0) : vec2(7.0, 10.0);
+  float glide = owl ? ss(0.3, 0.7, sin(uTime * 0.35 + id * 3.0)) : 0.0;
+  float ph = uTime * (owl ? 9.0 : 18.8) + id * 2.1;
+  if (dot(d - off, d - off) < span * span * 1.6)
+    col = mix(col, col * vec3(0.55, 0.65, 0.85), ss(2.5, -2.5, birdD(rot(d - off, -hd), ph, span, glide)) * 0.35 * vis);
+  if (dot(d, d) > span * span * 1.6) return col;
+  vec2 q = rot(d, -hd);
+  float db = birdD(q, ph, span, glide);
+  vec3 bc = owl ? vec3(0.93, 0.94, 0.96) : vec3(0.06, 0.07, 0.10);
+  if (owl) {
+    bc = mix(bc, vec3(0.40, 0.42, 0.48), step(0.84, hash2(floor(q * 0.55 + 31.0))) * 0.8);
+    bc = mix(bc, vec3(0.62, 0.68, 0.78), ss(-2.5, 0.0, db) * 0.7);
+  } else {
+    bc = mix(bc, vec3(0.15, 0.17, 0.24), ss(span * 0.2, span * 0.9, abs(q.y)) * 0.7);
+  }
+  col = mix(col, bc, cov(db) * vis);
+  return col;
+}
+vec3 skater(vec2 p, vec3 col, vec4 ob, float vis, float hd, float id, inout vec3 lamp) {
+  vec2 dp = p - ob.xy;
+  vec2 lp = rot(vec2(3.5, 9.0), hd) * 1.6;
+  lamp += vec3(1.0, 0.72, 0.38) * exp(-dot(dp - lp, dp - lp) / 500.0) * 0.28 * vis;
+  vec2 d = dp / 1.6;
+  if (dot(d, d) > 400.0) return col;
+  vec2 q = rot(d, -hd);
+  vec3 coat = id < 0.5 ? vec3(0.75, 0.14, 0.12) : vec3(0.10, 0.46, 0.56);
+  vec3 hat = id < 0.5 ? vec3(0.95, 0.92, 0.85) : vec3(0.92, 0.66, 0.16);
+  vec3 scarf = id < 0.5 ? vec3(0.95, 0.80, 0.28) : vec3(0.92, 0.38, 0.16);
+  float g = uTime * 5.4 + id * 3.0;
+  col = mix(col, col * vec3(0.6, 0.7, 0.85), cov(sdE(rot(d - vec2(2.0, 3.0), -hd), vec2(0.0), vec2(5.0, 8.0))) * 0.3 * vis);
+  vec2 a = vec2(q.x, abs(q.y)); float sy = q.y < 0.0 ? -1.0 : 1.0;
+  // 腿：两腿交替侧蹬，脚下一道亮的冰刀
+  for (int k = 0; k < 2; k++) {
+    float sg = k == 0 ? 1.0 : -1.0, gp = g + (k == 0 ? 0.0 : 3.1416);
+    float ext = max(sin(gp), 0.0);
+    vec2 ft = vec2(-3.0 - 3.0 * ext, sg * (3.0 + 5.0 * ext));
+    col = mix(col, vec3(0.10, 0.12, 0.20), cov(sdCap(q, vec2(-1.5, sg * 2.0), ft, 1.5, 1.2)) * vis);
+    col = mix(col, vec3(0.88, 0.93, 0.97), cov(sdCap(q, ft + vec2(-1.2, 0.0), ft + vec2(3.2, 0.0), 0.45, 0.45)) * vis);
+  }
+  col = mix(col, coat, cov(sdE(q, vec2(0.0), vec2(3.6, 6.2))) * vis);
+  col = mix(col, coat * 0.78, cov(sdE(q, vec2(-1.2, 0.0), vec2(2.0, 4.5))) * vis * 0.5);
+  // 手臂：前后摆动，右手提着灯
+  for (int k = 0; k < 2; k++) {
+    float sg = k == 0 ? 1.0 : -1.0, gp = g + (k == 0 ? 1.6 : 4.7);
+    vec2 hn = vec2(1.0 + 4.2 * sin(gp), sg * 8.2);
+    col = mix(col, coat * 0.92, cov(sdCap(q, vec2(0.5, sg * 5.0), hn, 1.5, 1.3)) * vis);
+    col = mix(col, vec3(0.88, 0.88, 0.90), cov(length(q - hn) - 1.3) * vis);
+  }
+  col = mix(col, scarf, cov(sdCap(q, vec2(-1.8, 0.0), vec2(-9.0, 2.0 * sin(uTime * 5.0 + id)), 1.3, 0.6)) * vis);
+  col = mix(col, hat, cov(length(q - vec2(1.0, 0.0)) - 3.1) * vis);
+  col = mix(col, vec3(1.0), cov(length(q - vec2(0.8, 0.2)) - 0.9) * vis);
+  // 提灯（夜里才亮，白天只是个小黑点）
+  vec2 ld = q - vec2(3.5, 9.0);
+  col = mix(col, mix(vec3(0.15, 0.13, 0.12), vec3(1.0, 0.85, 0.5), uNight), cov(length(ld) - 1.3) * vis);
+  return col;
+}
+
+// 冰钓洞：靠近小岛的冰面上一个圆洞、一只橙色的桶，浮漂偶尔荡开一圈涟漪；夜里洞边点一盏小灯
+vec3 iceHole(vec2 p, vec3 col, inout vec3 lamp) {
+  const float G = 300.0;
+  vec2 c = floor(p / G);
+  float h = hash2(c + 41.0);
+  if (h > 0.55) return col;
+  vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 42.0), hash2(c + 43.0))) * G;
+  vec2 v = p - cp;
+  if (dot(v, v) > 900.0) return col;
+  float ph = fract((uTime + h * 90.0) / (70.0 + 20.0 * h));
+  float vis = ss(0.0, 0.08, ph) * (1.0 - ss(0.82, 0.92, ph));
+  float sl = landS(cp);
+  vis *= ss(35.0, 60.0, sl) * ss(190.0, 150.0, sl) * ss(60.0, 90.0, length(cp - cabinPos()));
+  if (vis < 0.01) return col;
+  float rr = length(v);
+  float hole = rr - 5.5;
+  col = mix(col, col * 0.55 + vec3(0.0, 0.01, 0.015), ss(1.2, -0.6, hole) * vis);
+  col = mix(col, vec3(0.62, 0.78, 0.86), (1.0 - ss(0.0, 1.0, abs(hole - 0.6))) * 0.35 * vis);    // 洞沿的薄霜
+  float age = fract(uTime / 6.5 + h * 5.0);
+  float ring = (1.0 - ss(0.0, 1.0, abs(rr - 0.8 - age * 4.2))) * (1.0 - age) * (1.0 - age) * ss(0.0, 0.08, age);
+  col += vec3(0.7, 0.85, 0.92) * ring * 0.18 * vis * ss(0.0, -0.5, hole);
+  float bob = 1.0 - ss(0.5, 1.4, length(v - vec2(1.0, -0.5) + vec2(0.0, 0.5 * sin(uTime * 1.1 + h * 9.0))));
+  col = mix(col, vec3(0.9, 0.18, 0.12), bob * vis);
+  vec2 bq = v - vec2(11.0, 6.0);
+  col = mix(col, col * 0.6, (1.0 - ss(0.0, 2.5, length(bq - vec2(1.5, 2.0)) - 3.5)) * 0.4 * vis);
+  col = mix(col, mix(vec3(0.86, 0.38, 0.10), vec3(0.98, 0.62, 0.25), ss(2.5, -2.5, bq.y - bq.x * 0.4)), (1.0 - ss(0.0, 0.7, length(bq) - 3.4)) * vis);
+  col = mix(col, vec3(0.3, 0.18, 0.1), (1.0 - ss(0.0, 0.7, length(bq) - 2.0)) * vis);
+  lamp += vec3(1.0, 0.72, 0.38) * exp(-dot(v - vec2(-9.0, 4.0), v - vec2(-9.0, 4.0)) / 110.0) * 0.5 * vis * (0.85 + 0.15 * sin(uTime * 6.0 + h * 9.0));
+  col = mix(col, vec3(1.0, 0.85, 0.5), (1.0 - ss(0.0, 0.6, length(v - vec2(-9.0, 4.0)) - 1.2)) * vis * uNight);
+  return col;
+}
+
+vec3 liveCore(vec2 p, vec4 b);
+// 冰面上光标留下的一团淡淡的霜雾（像呼出的白气），沿走过的路径慢慢散掉
+vec3 live(vec2 p, vec4 b) {
+  vec3 c = liveCore(p, b);
+  if (uRipN > 0 && b.a > 0.5) {
+    float hz = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if (i >= uRipN) break;
+      vec4 r = uRip[i];
+      vec2 d = p - r.xy;
+      float rad = 38.0 + r.z * 26.0;
+      if (dot(d, d) > rad * rad * 6.0) continue;
+      hz += exp(-dot(d, d) / (rad * rad)) * exp(-r.z * 0.85) * r.w * ss(0.0, 0.25, r.z);
+    }
+    hz *= 0.65 + 0.35 * N(p + vec2(uTime * 6.0, 0.0), 40.0).r;
+    c = mix(c, vec3(0.80, 0.91, 0.98) * (1.0 - 0.45 * uNight), clamp(hz, 0.0, 1.0) * 0.16 * b.a);
+  }
+  return c;
+}
+vec3 liveCore(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  float ice = b.a;
+  float dayK = 1.0 - uNight;
+  // 白天：云影掠过雪地，冰面映一点天光
+  vec2 cq = p - vec2(uTime * 7.0, uTime * 3.0);
+  float cl = ss(0.54, 0.74, N(cq, 1100.0).r * 0.7 + N(cq + 91.0, 340.0).g * 0.3);
+  col *= 1.0 - 0.07 * cl * dayK;
+  col += vec3(0.52, 0.70, 0.85) * (0.05 + 0.08 * (1.0 - p.y / uRes.y)) * (0.7 + 0.5 * cl) * ice * dayK;
+
+  vec3 lamp = vec3(0.0);
+  if (ice > 0.5) col = iceHole(p, col, lamp);
+  // 冰痕（溜冰的人身后，前亮后淡，断断续续）
+  if (ice > 0.01) {
+    float tr = 0.0;
+    for (int i = 0; i < 48; i++) {
+      if (i >= uObjN) break;
+      vec4 ob = uObj[i];
+      if (ob.w < 10.0) break;
+      vec2 dd = p - ob.xy;
+      if (ob.z < 0.5 || dot(dd, dd) > 3600.0 || i + 1 >= uObjN) continue;
+      vec4 nx = uObj[i + 1];
+      vec2 a0 = ob.z > 1.5 ? ob.xy : 0.5 * (ob.xy + nx.xy), c0 = nx.xy;
+      vec2 e0 = nx.z > 0.5 && i + 2 < uObjN ? 0.5 * (nx.xy + uObj[i + 2].xy) : nx.xy;
+      vec2 mid = 0.25 * a0 + 0.5 * c0 + 0.25 * e0;
+      float l = min(segD(p, a0, mid), segD(p, mid, e0));
+      if (l > 4.0) continue;
+      float age = clamp(fract(ob.w) / 0.99, 0.0, 1.0);
+      float f = 1.0 - age; f *= f;
+      float lines = 1.0 - ss(0.2, 0.9, abs(l - 1.5 + (N(p, 40.0).r - 0.5) * 0.8));
+      tr = max(tr, lines * ss(0.25, 0.55, N(p, 22.0).g) * f * ss(0.0, 14.0, landS(p)));
+    }
+    col += vec3(0.50, 0.62, 0.70) * tr * 0.6 * ice;
+  }
+  // 动物与溜冰的人
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    float typ = floor(ob.w);
+    if (typ >= 10.0) continue;
+    float vis = fract(ob.w) / 0.99;
+    vis = vis * vis * (3.0 - 2.0 * vis);
+    float zi = floor(ob.z / 7.0), hd = ob.z - 7.0 * zi, mv = floor(zi / 4.0), id = zi - 4.0 * mv;
+    if (typ < 0.5) col = hare(p, col, ob, vis, hd, id, mv);
+    else if (typ < 1.5) col = fox(p, col, ob, vis, hd, id, mv);
+    else if (typ < 4.5) col = bird(p, col, ob, vis, hd, id, typ);
+    else col = skater(p, col, ob, vis, hd, id, lamp);
+  }
+  // 木屋的炊烟
+  {
+    vec2 cb = cabinPos(), ch = cb + rot(vec2(12.0, -7.0), cabinAng());
+    if (length(p - ch) < 90.0) {
+      for (int k = 0; k < 5; k++) {
+        float age = fract(uTime * 0.12 + float(k) * 0.2 + hash2(vec2(float(k), 3.0)) * 0.1);
+        vec2 sp = ch + vec2(6.0, -4.0) * age * 9.0 + vec2(sin(uTime * 0.7 + float(k) * 2.0) * 4.0 * age + gust() * 14.0 * age, 0.0);
+        float r = 2.0 + 9.0 * age;
+        float sm = ss(r, r * 0.2, length(p - sp)) * (1.0 - age) * ss(0.0, 0.1, age) * 0.32;
+        sm *= 0.7 + 0.5 * N(p + float(k) * 13.0, 9.0).r;
+        col = mix(col, vec3(0.93, 0.95, 0.98) * (0.55 + 0.45 * dayK), sm);
+      }
+    }
+  }
+
+  if (uNight > 0.001) {
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 nc = mix(vec3(lum), col, 0.3) * vec3(0.26, 0.34, 0.56) + vec3(0.004, 0.01, 0.025);
+    col = mix(col, nc, uNight);
+    float on = uNight * uNight;
+    // 星星映在冰面上（雪地上只有零星的闪光）
+    float stl = stars(p);
+    col += vec3(0.75, 0.85, 1.0) * stl * (ice * 0.8 + (1.0 - ice) * 0.12) * on;
+    // 极光的倒影
+    vec3 au = aurora(p);
+    // 只在冰面上看到柔和的倒影（冰面粗糙，倒影发散），雪地上只染一点点绿光
+    float aul = dot(au, vec3(0.33));
+    col += mix(vec3(aul) * vec3(0.35, 0.9, 0.6), au, 0.55) * AUR * on * (ice * 0.42 * (0.75 + 0.25 * N(p, 18.0).g) + (1.0 - ice) * 0.05 * lum);
+    // 月亮在冰面上的反光
+    vec2 mp = vec2(uRes.x * 0.32, uRes.y * 0.30);
+    float mr = length(p - mp);
+    col += vec3(0.62, 0.74, 1.0) * (exp(-mr * mr / 11000.0) * 0.12 + exp(-mr * mr / 900.0) * 0.22) * (0.6 + 0.8 * N(p, 24.0).r) * ice * on;
+    // 提灯的暖光、木屋的窗
+    col += lamp * on;
+    vec2 cb = cabinPos(); vec2 d0 = p - cb;
+    if (dot(d0, d0) < 6400.0) {
+      float ca = cabinAng();
+      vec2 q = rot(d0, -ca);
+      float fl = 0.93 + 0.07 * sin(uTime * 7.0 + 1.3 * sin(uTime * 2.3));
+      vec3 wl = vec3(1.0, 0.76, 0.40) * fl;
+      float w1 = cov(sdBox(q - vec2(-3.0, 19.7), vec2(3.4, 1.7))), w2 = cov(sdBox(q - vec2(12.0, 19.7), vec2(3.4, 1.7)));
+      float dr = cov(sdBox(q - vec2(-14.0, 19.5), vec2(2.3, 2.5)));
+      col = mix(col, wl * 1.1, max(w1, w2) * on);
+      col = mix(col, wl * 0.55, dr * on * 0.6);
+      float pool = exp(-(pow(q.x - 4.0, 2.0) / 900.0 + pow(q.y - 30.0, 2.0) / 260.0)) * ss(18.5, 22.0, q.y);
+      pool += exp(-(pow(q.x + 14.0, 2.0) / 120.0 + pow(q.y - 27.0, 2.0) / 90.0)) * ss(21.0, 24.0, q.y) * 0.7;
+      col += wl * pool * 0.42 * on * (1.0 - cov(sdBox(q, vec2(28.0, 21.0))));
+    }
+  }
+  // 飘雪
+  float cspd = clamp(length(uCur.zw) / 800.0, 0.0, 1.0);
+  vec2 cpush = curPush(p, 120.0) * cspd * 46.0;                          // 光标掠过时把雪花吹开
+  float fk = flakes(p - cpush);
+  col = mix(col, mix(vec3(0.97, 0.98, 1.0), vec3(0.62, 0.74, 1.0), uNight), fk * (0.9 - 0.15 * (1.0 - ice) * 0.0));
+  return col;
+}
+`,
+  init() {
+    this.ag = { hare: [], fox: [], raven: [], owl: [] };
+    this.sk = [];
+    this.cb = { x: 0, y: 0 };
+    this.objects = [];
+  },
+  onResize() { this.ag = { hare: [], fox: [], raven: [], owl: [] }; this.sk = []; },
+  onSeed() { this.ag = { hare: [], fox: [], raven: [], owl: [] }; this.sk = []; },
+  step(dt, t) {
+    const R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const wrapA = a => ((a % 6.2832) + 6.2832) % 6.2832;
+    const night = nightNow;
+    // 木屋位置（和着色器里的公式一致）
+    const us = (seed % 997) * 0.37, fr = v => v - Math.floor(v);
+    const CB = this.cb;
+    CB.x = W * (0.70 + 0.14 * fr(us * 3.1));
+    CB.y = Math.min(H * (0.60 + 0.12 * fr(us * 7.7)), H - SAFE.b - 104);
+    // 溜冰用：离陆地有多远（图标岛 / 四周雪岸 / 木屋岛），正数才是安全的冰面
+    const clr = (x, y) => Math.min(curS(x, y) - 24, Math.min(x, W - x, y, H - y) - 105, Math.hypot(x - CB.x, y - CB.y) - 105);
+    const spot = (x, y) => { const f = curS(x, y), dc = Math.hypot(x - CB.x, y - CB.y); return (f < -14 && f > -46 && dc > 70) || (dc > 38 && dc < 54); };
+    const landOK = (x, y) => { const dc = Math.hypot(x - CB.x, y - CB.y); return dc > 34 && (curS(x, y) < -6 || dc < 64); };
+
+    /* 溜冰的人 */
+    const nSk = clamp(Math.round(P.skaters), 0, 2);
+    const place = s => {
+      for (let k = 0; k < 90; k++) {
+        s.x = 70 + R() * (W - 140); s.y = 70 + R() * (H - 140);
+        if (clr(s.x, s.y) > 40) break;
+      }
+      s.a = R() * 6.283; s.h = []; s.lx = s.x; s.ly = s.y; s.w = 0;
+    };
+    for (let i = 0; i < 2; i++) if (!this.sk[i]) { const s = { id: i, p1: R() * 20, p2: R() * 20, vis: 0, lost: false }; place(s); this.sk[i] = s; }
+    const SP = 18, TP = 16;
+    const C = window.SCAPE_CURSOR, am = C && C.amt ? C.amt() : 1, curOn = !!(C && C.seen && C.on('life')), curSp = curOn ? Math.hypot(C.vx, C.vy) : 0;
+    for (const s of this.sk) {
+      // 淡入淡出：数量变化、被新长出的陆地挤到的时候先淡出，再换位置淡入
+      const on = s.id < nSk && !s.lost;
+      s.vis = clamp(s.vis + (on ? 0.5 : -1.5) * dt, 0, 1);
+      if (s.lost && s.vis <= 0) { place(s); s.lost = false; }
+      if (s.vis <= 0 && s.id >= nSk) continue;
+      const sp0 = night > 0.5 ? 32 : 46;
+      let w = 0.75 * Math.sin(t * 0.37 + s.p1) + 0.5 * Math.sin(t * 0.91 + s.p2) + 0.25 * Math.sin(t * 1.9 + s.p1 * 2);
+      let sp = sp0;
+      const L = 70, ca = Math.cos(s.a), sa = Math.sin(s.a);
+      if (clr(s.x + ca * L, s.y + sa * L) < 0 || clr(s.x + ca * 34, s.y + sa * 34) < 8) {
+        const cl = clr(s.x + Math.cos(s.a - 0.8) * L, s.y + Math.sin(s.a - 0.8) * L), cr = clr(s.x + Math.cos(s.a + 0.8) * L, s.y + Math.sin(s.a + 0.8) * L);
+        w = cr > cl ? 1.9 : -1.9; sp *= 0.8;
+      }
+      if (curOn && curSp > 250) {
+        const cx = (C.x + C.vx * 0.05) - s.x, cy = (C.y + C.vy * 0.05) - s.y, cd = Math.hypot(cx, cy);
+        if (cd < 190) { const rel = angDiff(s.a, Math.atan2(cy, cx)); if (Math.abs(rel) < 1.6) w += (rel > 0 ? -1 : 1) * (1 - cd / 190) * 2.4 * am * Math.min(1, curSp / 900); }
+      }
+      // 两个溜冰的人互相让开
+      for (const o of this.sk) if (o !== s && o.vis > 0.3) {
+        const ox = o.x - s.x, oy = o.y - s.y, od = Math.hypot(ox, oy);
+        if (od < 110 && od > 0.1) { const rel = angDiff(s.a, Math.atan2(oy, ox)); if (Math.abs(rel) < 1.4) w += (rel > 0 ? -1 : 1) * (1 - od / 110) * 2.2; sp *= 0.85 + 0.15 * od / 110; }
+      }
+      s.w += (clamp(w, -1.9, 1.9) - s.w) * Math.min(1, dt * 2.5);
+      s.a += s.w * dt;
+      s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt;
+      if (clr(s.x, s.y) < -12 && !s.lost) s.lost = true;
+      if (Math.hypot(s.x - s.lx, s.y - s.ly) >= SP) { s.h.unshift({ x: s.x, y: s.y }); s.lx = s.x; s.ly = s.y; if (s.h.length > TP - 1) s.h.pop(); }
+    }
+
+    /* 动物：雪兔和北极狐在岛上，乌鸦和雪鸮在天上 */
+    const want = { hare: clamp(Math.round(P.critters), 0, 3), fox: clamp(Math.round(P.critters), 0, 3), raven: clamp(Math.round(P.birds), 0, 4), owl: Math.min(2, Math.ceil(clamp(Math.round(P.birds), 0, 4) / 2)) };
+    const nightKind = { hare: false, fox: true, raven: false, owl: true };
+    const land = k => k === 'hare' || k === 'fox';
+    const spawnLand = a => {
+      for (let k = 0; k < 400; k++) {
+        if (R() < 0.35) { const an = R() * 6.283, r = 40 + R() * 12; a.x = CB.x + Math.cos(an) * r; a.y = CB.y + Math.sin(an) * r; }
+        else { a.x = R() * W; a.y = R() * H; }
+        if (spot(a.x, a.y)) return;
+      }
+      const an = R() * 6.283; a.x = CB.x + Math.cos(an) * 46; a.y = CB.y + Math.sin(an) * 46;
+    };
+    for (const k in this.ag) {
+      const arr = this.ag[k];
+      for (let i = arr.length; i < want[k]; i++) {
+        const a = { id: i, a: R() * 6.283, vis: 0, ph: R() * 50, state: 0, timer: 1 + R() * 4, mv: 0, tx: 0, ty: 0, v: 0, respawn: true };
+        if (land(k)) spawnLand(a); else { a.x = R() * W; a.y = R() * H; a.respawn = false; }
+        arr.push(a);
+      }
+      arr.length = Math.min(arr.length, want[k]);
+      const isNight = nightKind[k];
+      for (const a of arr) {
+        const active = isNight ? night > 0.5 : night <= 0.5;
+        a.vis = clamp(a.vis + (active ? 0.6 : -0.6) * dt, 0, 1);
+        if (a.vis <= 0 && !active) continue;
+        if (land(k)) {
+          // 被图标挪动的岛丢下了：淡出后换个地方
+          if (FB && !landOK(a.x, a.y) && a.vis > 0) { a.vis = Math.max(0, a.vis - dt * 1.4); if (a.vis <= 0) { spawnLand(a); a.state = 0; a.timer = 1; } continue; }
+          const hare = k === 'hare';
+          if (a.state === 0) {
+            a.mv = 0; a.timer -= dt;
+            if (a.timer <= 0) {
+              let ok = false;
+              for (let n = 0; n < 14 && !ok; n++) {
+                const an = R() * 6.283, r = 40 + R() * 90, tx = a.x + Math.cos(an) * r, ty = a.y + Math.sin(an) * r;
+                if (!spot(tx, ty)) continue;
+                let good = true;
+                for (let q = 1; q <= 4; q++) if (!landOK(a.x + (tx - a.x) * q / 4, a.y + (ty - a.y) * q / 4)) { good = false; break; }
+                if (good) { a.tx = tx; a.ty = ty; ok = true; }
+              }
+              if (ok) { a.state = 1; a.mv = 1; } else a.timer = 1.5;
+            }
+          } else {
+            const dx = a.tx - a.x, dy = a.ty - a.y, dist = Math.hypot(dx, dy);
+            a.a += clamp(angDiff(a.a, Math.atan2(dy, dx)), -1, 1) * (hare ? 4.5 : 3) * dt;
+            let sp;
+            if (hare) sp = 88 * Math.pow(Math.max(Math.sin(t * 11.94 + a.id * 1.7), 0), 0.8);
+            else sp = 30;
+            if (dist < 7) { a.state = 0; a.mv = 0; a.timer = hare ? 2 + R() * 5 : 1 + R() * 3; }
+            else { a.x += Math.cos(a.a) * sp * dt; a.y += Math.sin(a.a) * sp * dt; }
+          }
+        } else {
+          // 飞鸟：缓慢转向、松散地聚在一起，飞出屏幕从另一边回来
+          const owl = k === 'owl', arr2 = arr;
+          let steer = (vnoise(t * 0.2 + a.ph, a.ph, 3) - 0.5) * (owl ? 1.1 : 1.5);
+          if (arr2.length > 1) {
+            let cx = 0, cy = 0, n = 0; for (const o of arr2) if (o !== a) { cx += o.x; cy += o.y; n++; }
+            cx /= n; cy /= n;
+            if (Math.hypot(cx - a.x, cy - a.y) > 160) steer += angDiff(a.a, Math.atan2(cy - a.y, cx - a.x)) * 0.5;
+          }
+          a.a += steer * dt;
+          const sp = owl ? 40 : 58;
+          a.x += Math.cos(a.a) * sp * dt; a.y += Math.sin(a.a) * sp * dt;
+          if (a.x < -70) a.x = W + 60; else if (a.x > W + 70) a.x = -60;
+          if (a.y < -70) a.y = H + 60; else if (a.y > H + 70) a.y = -60;
+          a.mv = 1;
+        }
+        a.a = wrapA(a.a);
+      }
+    }
+
+    /* 交给着色器：冰痕点在最前（先画），然后是地上的动物、溜冰的人、飞鸟 */
+    const out = [];
+    for (const s of this.sk) {
+      if (s.vis <= 0.01) continue;
+      const d0 = s.h.length ? Math.hypot(s.x - s.h[0].x, s.y - s.h[0].y) : SP;
+      const fracA = clamp(d0 / SP, 0, 1);
+      const n = s.h.length + 1;
+      out.push([s.x, s.y, n > 1 ? 2 : 0, 10 + 0.0]);
+      for (let k = 0; k < s.h.length; k++) {
+        const age = 1 - (1 - clamp((k + fracA) / (TP - 1), 0, 1)) * s.vis;
+        out.push([s.h[k].x, s.h[k].y, k === s.h.length - 1 ? 0 : 1, 10 + age * 0.99]);
+      }
+    }
+    const pushAg = (k, typ) => { for (const a of this.ag[k]) if (a.vis > 0.01) out.push([a.x, a.y, wrapA(a.a) + 7 * (a.id + 4 * (a.mv ? 1 : 0)), typ + Math.min(a.vis, 1) * 0.99]); };
+    pushAg('hare', 0); pushAg('fox', 1);
+    for (const s of this.sk) if (s.vis > 0.01) out.push([s.x, s.y, wrapA(s.a) + 7 * s.id, 5 + s.vis * 0.99]);
+    pushAg('raven', 2); pushAg('owl', 3);
+    this.objects = out.slice(0, 48);
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

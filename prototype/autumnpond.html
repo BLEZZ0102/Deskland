@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Autumn Pond</title>
+<!-- 秋池（自制）：图标停在长满青苔的石头上，石间落着红叶；深色的水面漂着许多枫叶、橡叶和桦叶，慢慢随水流转、靠在石边堆起来；
+     偶尔有新叶飘落、点开一圈涟漪；水黾滑过，枝条的倒影在水里轻轻晃；夜里月亮和枝影倒映水中，叶子镀上银光 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['水波', 'Water ripples', '光标划过水面时荡开的波纹', 'Rings spread across the pond as the cursor moves'], push: ['推动落叶', 'Leaves drift', '涟漪推开水面的叶子，快速的光标把飘落的叶子吹走', 'Ripples push floating leaves and a fast cursor blows falling ones'], life: ['水黾反应', 'Striders react', '水黾被快速的光标吓得窜开', 'Pond skaters dart away from a fast cursor'] },
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
+  bg: '#1d2b2a',
+  defaults: { cursor: 1, sigma: 70, warp: 30, leaves: 0.6, flow: 1, rain: 0.25, fall: 4, striders: 4 },
+  uni: ['leaves', 'rain', '_fx', '_fy'],
+  glsl: `
+#define LEAVES uP[0]
+#define RAIN uP[1]
+#define FX uP[2]
+#define FY uP[3]
+
+vec3 palette(float k) {
+  if (k < 0.5) return vec3(0.76, 0.13, 0.07);     // 红
+  if (k < 1.5) return vec3(0.92, 0.44, 0.07);     // 橙
+  if (k < 2.5) return vec3(0.95, 0.76, 0.16);     // 黄
+  if (k < 3.5) return vec3(0.50, 0.27, 0.10);     // 褐
+  if (k < 4.5) return vec3(0.55, 0.08, 0.07);     // 深红
+  return vec3(0.68, 0.56, 0.12);                  // 土黄
+}
+
+// 叶子的形状：局部坐标 q，叶柄在 x=-1、叶尖在 x=+1；返回近似距离（单位：叶半径），<0 在叶内
+// 0 枫叶（五裂掌状） 1 橡叶（波浪边缘） 2 桦叶（尖卵形、细锯齿）
+float leafD(vec2 q, float sh) {
+  float d, stem;
+  if (sh < 0.5) {
+    vec2 c = q - vec2(0.03, 0.0);
+    float r = length(c), a = atan(c.y, c.x);
+    float w = abs(fract(a * 0.79577 + 0.5) - 0.5) * 2.0;                      // 0 在裂片中线，1 在缺刻
+    float big = 1.0 - 0.36 * ss(1.5, 2.7, abs(a));                             // 下面两片小一些
+    float rr = big * mix(1.0, 0.6, pow(w, 0.9)) * (0.93 + 0.14 * abs(fract(a * 2.228) - 0.5) * 2.0);   // 尖裂片 + 锯齿
+    d = (r - rr) * 0.72;
+    stem = segD(q, vec2(-1.08, 0.0), vec2(-0.3, 0.0)) - 0.045;
+  } else if (sh < 1.5) {
+    float t = clamp((q.x + 0.9) / 1.85, 0.0, 1.0);
+    float w = 0.47 * pow(sin(3.1416 * t), 0.8) * (0.66 + 0.34 * cos(t * 20.0 + 1.0));
+    d = max(abs(q.y) - w, abs(q.x - 0.03) - 0.93) * 0.9;
+    stem = segD(q, vec2(-1.08, 0.0), vec2(-0.7, 0.0)) - 0.045;
+  } else {
+    float t = clamp((q.x + 0.9) / 1.85, 0.0, 1.0);
+    float w = 0.56 * pow(sin(3.1416 * pow(t, 0.8)), 0.9) * (1.0 - 0.3 * t) * (1.0 + 0.03 * cos(t * 90.0));
+    d = max(abs(q.y) - w, abs(q.x - 0.03) - 0.93) * 0.9;
+    stem = segD(q, vec2(-1.08, 0.0), vec2(-0.7, 0.0)) - 0.04;
+  }
+  return min(d, stem);
+}
+
+// 上色：返回 rgb + 到叶边的像素距离(w)。ng = 夜晚程度（叶子镀银）
+vec4 paintLeaf(vec2 q, float sh, float pal, float hh, float R, float ng) {
+  float d = leafD(q, sh);
+  vec3 c = palette(pal);
+  vec4 nz = N(q * R + hh * 97.0, 46.0);
+  c *= 0.78 + 0.42 * nz.r;
+  c = mix(c, c * vec3(1.0, 0.72, 0.45), ss(0.3, 0.9, nz.g) * 0.35);          // 斑点
+  c = mix(c, vec3(0.62, 0.55, 0.14), ss(-0.1, -0.95, q.x) * 0.22 * hh);        // 叶基发黄绿
+  float mid = ss(0.06, 0.015, abs(q.y)) * step(-1.0, q.x) * step(q.x, 0.65);
+  float lat;
+  if (sh < 0.5) { vec2 cc = q - vec2(0.03, 0.0); lat = ss(0.94, 0.995, cos(5.0 * atan(cc.y, cc.x))) * ss(0.1, 0.25, length(cc)); }
+  else lat = (1.0 - ss(0.0, 0.09, abs(fract(q.x * 4.0 - abs(q.y) * 3.4 + 0.5) - 0.5))) * ss(0.05, 0.12, abs(q.y));
+  lat *= ss(0.0, -0.18, d);
+  c = mix(c, c * 1.22 + vec3(0.05, 0.04, 0.0), clamp(mid * 0.8 + lat * 0.5, 0.0, 1.0));
+  c *= 1.0 - 0.3 * ss(-0.2, 0.0, d);                                          // 叶边略深
+  if (ng > 0.0) {                                                              // 夜里：保留秋色，压暗成月光下的样子，只在叶边带一点银
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    vec3 mc = mix(vec3(lum), c, 0.75) * vec3(0.52, 0.56, 0.70);
+    float rim = ss(-0.14, 0.0, d) * (0.5 + 0.5 * dot(normalize(q + 0.001), vec2(-0.5, -0.85)));
+    c = mix(c, mc, ng) + vec3(0.16, 0.20, 0.28) * rim * 0.3 * ng;
+  }
+  return vec4(c, d * R);
+}
+
+// 一层格子叶子：每格最多一片，叶子在自己的格子里随水漂（qp 是随水流动的坐标系），搜 3x3 邻格，叶子不会被格边切断
+vec3 leafLayer(vec2 p, vec2 qp, float G, float dens, float rmin, float rmax, float k, float anim, float sunk, float ng, float clipBank, vec3 col) {
+  vec2 c0 = floor(qp / G);
+  float bestPri = -1.0, sc = 0.0;
+  vec2 bq = vec2(0.0); float bsh = 0.0, bpal = 0.0, bhh = 0.0, bR = 1.0, bfade = 1.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + k) > dens) continue;
+    vec2 hv = vec2(hash2(c + k + 3.7), hash2(c + k + 8.1));
+    float R = mix(rmin, rmax, hash2(c + k + 5.3));
+    float ph = hash2(c + k + 2.2) * 6.2832;
+    vec2 cq = (c + 0.26 + 0.48 * hv) * G + anim * 2.2 * vec2(sin(uTime * 0.5 + ph), cos(uTime * 0.43 + ph * 1.3));
+    vec2 dv = qp - cq;
+    float lim = R * 1.1 + 9.0;
+    if (dot(dv, dv) > lim * lim) continue;
+    float fade = 1.0;
+    if (clipBank > 0.5) fade = ss(4.0, 34.0, field(p - dv));                 // 靠近石头的叶子淡出，由单独模拟的叶子接手
+    if (fade <= 0.0) continue;
+    float ang = hash2(c + k + 9.9) * 6.2832 + anim * (uTime * (hash2(c + k + 1.1) - 0.5) * 0.18 + 0.35 * sin(uTime * 0.37 + ph));
+    float shp = floor(hash2(c + k + 4.4) * 3.0), pal = floor(hash2(c + k + 6.6) * 6.0);
+    if (sunk < 0.5) {
+      float ds = leafD(rot(dv - vec2(3.0, 4.0), -ang) / R, shp) * R;
+      sc = max(sc, ss(3.5, -2.0, ds) * fade);
+    }
+    vec2 q = rot(dv, -ang) / R;
+    float d = leafD(q, shp) * R;
+    if (d < (sunk > 0.5 ? 2.6 : 1.2)) {
+      float pri = hash2(c + k + 0.7);
+      if (pri > bestPri) { bestPri = pri; bq = q; bsh = shp; bpal = pal; bhh = hash2(c + k + 12.3); bR = R; bfade = fade; }
+    }
+  }
+  if (sunk < 0.5) col = mix(col, col * 0.5, sc * 0.55);
+  if (bestPri >= 0.0) {
+    vec4 lc = paintLeaf(bq, bsh, bpal, bhh, bR, ng);
+    if (sunk > 0.5) {
+      vec3 lcol = mix(lc.rgb, col, 0.55) * 0.8;                              // 沉在水下：发暗、边缘模糊
+      col = mix(col, lcol, ss(2.6, -2.6, lc.w) * bfade * 0.6);
+    } else col = mix(col, lc.rgb, ss(0.8, -0.8, lc.w) * bfade);
+  }
+  return col;
+}
+
+/* ---------- 枝条倒影（静态） ---------- */
+float limb(vec2 p, vec2 a, vec2 b, float w0, float w1, float blur) {
+  vec2 pa = p - a, ba = b - a;
+  float u = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return ss(blur, -blur, length(pa - ba * u) - mix(w0, w1, u));
+}
+float branchM(vec2 p) {
+  float m = 0.0;
+  for (int b = 0; b < 5; b++) {
+    float fb = float(b);
+    float h1 = hash2(vec2(fb, uSeed + 11.0)), h2 = hash2(vec2(fb + 7.0, uSeed + 3.0)), h3 = hash2(vec2(fb + 13.0, uSeed + 5.0));
+    vec2 oo; float a0;
+    float side = floor(h1 * 4.0);
+    if (side < 1.0) { oo = vec2(h2 * uRes.x, -20.0); a0 = 1.5708 + (h3 - 0.5); }
+    else if (side < 2.0) { oo = vec2(uRes.x + 20.0, h2 * uRes.y); a0 = 3.1416 + (h3 - 0.5); }
+    else if (side < 3.0) { oo = vec2(-20.0, h2 * uRes.y); a0 = h3 - 0.5; }
+    else { oo = vec2(h2 * uRes.x, uRes.y + 20.0); a0 = -1.5708 + (h3 - 0.5); }
+    vec2 pos = oo; float ang = a0, th = 8.0;
+    for (int k = 0; k < 4; k++) {
+      float hk = hash2(vec2(fb * 5.0 + float(k), uSeed + 21.0)), hj = hash2(vec2(fb * 5.0 + float(k), uSeed + 33.0));
+      float len = 110.0 + 90.0 * hk;
+      ang += (hj - 0.5) * 0.75;
+      vec2 e = pos + vec2(cos(ang), sin(ang)) * len;
+      float th1 = th * 0.62;
+      if (length(p - (pos + e) * 0.5) < len * 0.5 + 130.0) {
+        m = max(m, limb(p, pos, e, th, th1, 3.5));
+        float ta = ang + 0.55 + 0.5 * hk, tb = ang - 0.55 - 0.5 * hj;
+        vec2 t1 = e + vec2(cos(ta), sin(ta)) * (55.0 + 30.0 * hk), t2 = e + vec2(cos(tb), sin(tb)) * (55.0 + 30.0 * hj);
+        m = max(m, limb(p, e, t1, th1 * 0.6, 1.0, 3.0));
+        m = max(m, limb(p, e, t2, th1 * 0.6, 1.0, 3.0));
+        vec2 mid = mix(pos, e, 0.5), t3 = mid + vec2(cos(tb * 0.7 + ang * 0.3), sin(tb * 0.7 + ang * 0.3)) * 60.0;
+        m = max(m, limb(p, mid, t3, 2.2, 0.8, 3.0));
+        m = max(m, limb(p, t1, t1 + vec2(cos(ta + 0.6), sin(ta + 0.6)) * 28.0, 1.4, 0.7, 2.5));
+      }
+      pos = e; th = th1;
+    }
+  }
+  return m;
+}
+
+/* ---------- 岸与石头（静态） ---------- */
+float bankN(vec2 p) { return field(p) - 5.0 + (N(p, 130.0).r - 0.5) * 18.0 + (N(p + 7.0, 45.0).g - 0.5) * 7.0; }
+
+// 地上的细枝：每格一根，3x3 搜索
+float twigs(vec2 p) {
+  const float G = 36.0;
+  vec2 c0 = floor(p / G);
+  float m = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + uSeed + 41.0) > 0.4) continue;
+    vec2 ctr = (c + 0.2 + 0.6 * vec2(hash2(c + uSeed + 42.0), hash2(c + uSeed + 43.0))) * G;
+    float a = hash2(c + uSeed + 44.0) * 3.1416, len = 12.0 + 14.0 * hash2(c + uSeed + 45.0);
+    vec2 dir = vec2(cos(a), sin(a));
+    float d = segD(p, ctr - dir * len, ctr + dir * len);
+    m = max(m, ss(1.3, 0.3, d - 0.4 * hash2(c + uSeed + 46.0)));
+  }
+  return m;
+}
+
+vec4 scene(vec2 p) {
+  const float SG = 84.0;
+  float bd = bankN(p);
+  // 石头：只有少数几块，大小形状各异（大圆石、扁平石板），其余是苔藓和泥土
+  vec2 c0 = floor(p / SG);
+  float d1 = 1e9, sid = 0.0; vec2 s1 = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    vec2 s = (c + 0.2 + 0.6 * vec2(hash2(c + uSeed + 1.3), hash2(c + uSeed + 4.1))) * SG;
+    float hv = hash2(c + uSeed + 7.7);
+    if (hv > 0.55 || bankN(s) > 3.0 + hv * 8.0) continue;
+    float R = SG * (0.17 + 0.26 * hash2(c + uSeed + 2.9));
+    float asp = 0.42 + 0.5 * hash2(c + uSeed + 3.3);
+    vec2 ql = rot(p - s, -hash2(c + uSeed + 9.1) * 6.2832);
+    float ang = atan(ql.y, ql.x);
+    float d = (length(ql / vec2(1.0, asp)) - R) * (0.5 + 0.5 * asp) + (N(p, 38.0).g - 0.5) * 9.0 + (N(p, 13.0).r - 0.5) * 3.0 + 2.0 * sin(ang * 3.0 + hv * 20.0);
+    if (d < d1) { d1 = d; s1 = s; sid = hash2(c + uSeed + 5.5); }
+  }
+  float landD = min(d1, bd + 8.0);
+  float landM = ss(1.0, -1.0, landD);
+
+  /* 水：茶褐带青的深水，映着天光（上亮下暗），近岸浅处偏黄褐 */
+  vec3 deep = vec3(0.08, 0.14, 0.13), sky = vec3(0.60, 0.54, 0.42);
+  vec3 water = mix(deep, sky * (0.8 + 0.5 * N(p, 900.0).g), 0.3 + 0.14 * N(p, 700.0).r);
+  water = mix(water, vec3(0.30, 0.25, 0.12), ss(80.0, 2.0, bd) * 0.45);
+  water += (N(p + 31.0, 300.0).b - 0.5) * 0.05;
+  water *= 1.0 - 0.4 * ss(14.0, 0.0, landD);
+  // 树枝倒影 + 树冠里透出的暖色
+  float br = branchM(p);
+  float edge = min(min(p.x, uRes.x - p.x), min(p.y, uRes.y - p.y));
+  float canopy = ss(0.5, 0.78, N(p, 240.0).r * 0.8 + 0.5 * (1.0 - ss(0.0, 260.0, edge)) - 0.1);
+  water = mix(water, water * 0.55 + vec3(0.09, 0.04, 0.01), canopy * 0.7);
+  water += vec3(0.16, 0.07, 0.01) * canopy * ss(0.5, 0.85, N(p + 5.0, 60.0).a) * 0.8;
+  water = mix(water, water * 0.38 + vec3(0.02, 0.014, 0.004), br * 0.85);
+
+  /* 陆地：苔藓、泥土、碎叶、细枝，偶尔一块石头 */
+  float mossN = N(p, 110.0).g * 0.6 + N(p + 9.0, 16.0).b * 0.4 + 0.1;
+  vec3 moss = mix(vec3(0.14, 0.24, 0.07), vec3(0.40, 0.50, 0.15), N(p, 9.0).r);
+  moss = mix(moss, vec3(0.46, 0.40, 0.13), ss(0.6, 0.8, N(p + 3.0, 70.0).a) * 0.5);
+  vec3 soil = mix(vec3(0.17, 0.12, 0.07), vec3(0.28, 0.19, 0.09), N(p, 30.0).r);
+  vec3 ground = mix(soil, moss, ss(0.4, 0.62, mossN));
+  ground *= 0.82 + 0.36 * N(p, 5.0).b;
+  ground *= 1.0 - 0.4 * ss(8.0, 0.0, d1) * ss(-0.5, 0.5, d1);
+  float bevel = ss(0.0, -9.0, d1);
+  vec3 stoneC = mix(vec3(0.40, 0.38, 0.33), vec3(0.55, 0.50, 0.42), sid) * (0.75 + 0.45 * N(p, 30.0).r);
+  stoneC *= 1.0 + dot(normalize(p - s1 + 0.001), vec2(-0.7, -0.7)) * 0.2 * (1.0 - bevel);
+  float sm = ss(0.28, 0.55, N(p + sid * 13.0, 50.0).g * 0.8 + N(p, 9.0).b * 0.35 + 0.1 + 0.3 * (1.0 - bevel));
+  stoneC = mix(stoneC, moss * (0.85 + 0.25 * N(p, 5.0).a), sm * 0.9);
+  vec3 land = mix(ground, stoneC, ss(0.8, -0.8, d1));
+  land = mix(land, vec3(0.27, 0.18, 0.09) * (0.8 + 0.5 * N(p, 6.0).r), twigs(p) * 0.85);
+  land *= 1.0 - 0.3 * ss(-4.0, 0.0, landD);                                    // 水边湿一点
+  // 落叶：两层，大小和水面上的叶子一致，互相叠着
+  land = leafLayer(p, p, 38.0, 0.8, 9.0, 13.0, 17.0, 0.0, 0.0, 0.0, 0.0, land);
+  land = leafLayer(p, p + 17.0, 52.0, 0.5, 10.0, 14.0, 27.0, 0.0, 0.0, 0.0, 0.0, land);
+  land *= vec3(0.93, 0.91, 0.86);
+
+  vec3 col = mix(water, land, landM);
+  col *= 1.0 + grain(p) * 0.03;
+  float brC = br * (1.0 - ss(0.0, 0.3, landM));
+  float a = 0.5 * landM + 0.5 * (1.0 - brC);                                    // 0.5 以上是陆地，0.5 以下是枝影
+  return vec4(col, a);
+}
+
+/* ---------- 动态 ---------- */
+// 雨点涟漪：每格每隔几秒一个机会
+float rainRipple(vec2 p, out vec2 disp) {
+  disp = vec2(0.0);
+  float rain = RAIN;
+  if (rain <= 0.001) return 0.0;
+  float prob = rain * rain * 0.35 + rain * 0.04;
+  const float G = 90.0;
+  vec2 c0 = floor(p / G);
+  float acc = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    float T = 2.5 + 3.5 * hash2(c + 5.5);
+    float tt = uTime / T + hash2(c + 1.1) * 17.0;
+    float id = floor(tt);
+    if (hash2(c * 1.3 + id * 7.31) > prob) continue;
+    float age = fract(tt) * T;
+    if (age > 2.0) continue;
+    vec2 ctr = (c + 0.2 + 0.6 * vec2(hash2(c + id * 3.3 + 2.0), hash2(c + id * 5.1 + 9.0))) * G;
+    vec2 dv = p - ctr; float r = length(dv);
+    float R = age * 24.0;
+    if (abs(r - R) > 12.0) continue;
+    float amp = exp(-age * 1.7);
+    float w1 = r - R, w2 = r - R * 0.68;
+    float ring = exp(-w1 * w1 * 0.7) * amp, ring2 = exp(-w2 * w2 * 0.9) * amp * 0.5;
+    acc += ring + ring2;
+    disp += dv / (r + 0.001) * (ring * 2.5 - ring2 * 1.5);
+  }
+  return acc;
+}
+
+const vec2 DP[6] = vec2[6](vec2(7.0, -5.0), vec2(7.0, 5.0), vec2(0.0, -9.5), vec2(0.0, 9.5), vec2(-7.5, -6.0), vec2(-7.5, 6.0));
+
+// 停在石头上的红蜻蜓（白天）：翅膀平摊，偶尔颤一下；淡入淡出，落点必须在石头 / 岸上
+vec2 dragS(vec2 q, float flut) {
+  float body = 1.0 - ss(0.3, 1.1, segD(q, vec2(-10.0, 0.0), vec2(4.0, 0.0)) - 0.55);
+  body = max(body, 1.0 - ss(0.0, 1.0, length(q - vec2(5.2, 0.0)) - 1.5));
+  float wing = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float sy = i < 2 ? 1.0 : -1.0, fx = (i == 0 || i == 2) ? 1.6 : -1.4;
+    vec2 wq = rot(q - vec2(fx, sy * 1.4), -sy * (1.45 + flut * 0.1));
+    wing = max(wing, 1.0 - ss(0.0, 0.6, length((wq - vec2(4.8, 0.0)) * vec2(1.0 / 5.0, 1.0 / 1.35)) - 1.0));
+  }
+  return vec2(body, wing);
+}
+vec3 perchRed(vec2 p, vec3 col) {
+  const float G = 190.0;
+  vec2 c = floor(p / G);
+  float h = hash2(c + 51.0), day = 1.0 - ss(0.1, 0.55, uNight);
+  if (h > 0.6 || day < 0.01) return col;
+  vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 52.0), hash2(c + 53.0))) * G;
+  vec2 v = p - cp;
+  if (dot(v, v) > 484.0) return col;
+  float ph = fract((uTime + h * 70.0) / (28.0 + 10.0 * h));
+  float vis = ss(0.0, 0.14, ph) * (1.0 - ss(0.72, 0.86, ph)) * day;
+  if (vis < 0.01) return col;
+  float land = ss(0.7, 0.9, stat(cp).a);
+  float edgeW = max(max(1.0 - ss(0.3, 0.55, stat(cp + vec2(24.0, 0.0)).a), 1.0 - ss(0.3, 0.55, stat(cp - vec2(24.0, 0.0)).a)),
+                    max(1.0 - ss(0.3, 0.55, stat(cp + vec2(0.0, 24.0)).a), 1.0 - ss(0.3, 0.55, stat(cp - vec2(0.0, 24.0)).a)));
+  vis *= land * edgeW;
+  if (vis < 0.01) return col;
+  float ang = h * 6.2832;
+  float tw = pow(max(0.0, sin(uTime * 0.6 + h * 9.0)), 12.0) * sin(uTime * 38.0);
+  vec2 sd = dragS(rot(v - vec2(3.0, 4.5), -ang), 0.0);
+  col *= 1.0 - (sd.x * 0.25 + sd.y * 0.08) * vis;
+  vec2 m = dragS(rot(v, -ang), tw);
+  vec3 nightK = mix(vec3(1.0), vec3(0.6, 0.65, 0.8), uNight);
+  col = mix(col, vec3(0.92, 0.88, 0.78) * 0.9 + col * 0.1, m.y * 0.28 * vis);
+  col = mix(col, vec3(0.78, 0.14, 0.08) * nightK, m.x * vis);
+  return col;
+}
+
+vec3 liveCore(vec2 p, vec4 b);
+// 光标涟漪：折射水底 / 倒影，浪峰受光；没有光标时完全不走这里
+vec3 live(vec2 p, vec4 b) {
+  float wm = 1.0 - ss(0.6, 0.9, b.a);
+  vec2 rg = vec2(0.0);
+  if (uRipN > 0 && wm > 0.01) {
+    rg = curRippleGrad(p);
+    if (dot(rg, rg) > 1e-8) { vec2 off = rg * 14.0; float ol = length(off); off *= min(1.0, 2.5 / max(ol, 1e-4)); b = mix(b, stat(p + off), wm); }   // 折射 ≤ 2.5px
+  }
+  vec3 c = liveCore(p, b);
+  if (uRipN > 0 && wm > 0.01) {
+    float sl = dot(rg, vec2(-0.6, -0.8));
+    c += vec3(0.85, 0.95, 1.0) * clamp(sl * 2.0, 0.0, 1.0) * 0.10 * wm;
+    c *= 1.0 - clamp(-sl * 1.5, 0.0, 0.5) * 0.07 * wm;
+  }
+  return c;
+}
+vec3 liveCore(vec2 p, vec4 b) {
+  float stone0 = clamp(2.0 * b.a - 1.0, 0.0, 1.0);
+  float dayK = 1.0 - uNight;
+  // 水面轻轻晃：用缓存的水色错位采样（石头不动）
+  vec2 disp;
+  float rr = rainRipple(p, disp);
+  vec2 wob = (vec2(N(p + vec2(uTime * 7.0, uTime * 4.0), 150.0).r, N(p - vec2(uTime * 5.0, -uTime * 6.0), 130.0).g) - 0.5) * 5.0 + disp;
+  vec4 bb = stat(p + wob);
+  float st2 = clamp(2.0 * bb.a - 1.0, 0.0, 1.0);
+  vec4 bs = (stone0 < 0.02 && st2 < 0.02) ? bb : b;
+  float br = clamp(1.0 - 2.0 * bs.a, 0.0, 1.0);
+  vec3 wcol = bs.rgb;
+  // 天光起伏、日间碎光
+  float sheen = N(p + vec2(uTime * 3.0, uTime * 1.5), 420.0).b;
+  wcol += vec3(0.40, 0.36, 0.26) * (sheen - 0.5) * 0.2 * dayK;
+  float sp1 = N(p + vec2(uTime * 11.0, uTime * 6.0), 26.0).a, sp2 = N(p - vec2(uTime * 7.0, -uTime * 9.0), 23.0).b;
+  wcol += vec3(0.9, 0.85, 0.7) * ss(0.74, 0.9, min(sp1, sp2)) * 0.26 * dayK;
+  wcol = moon(wcol, uNight);
+  wcol += vec3(0.025, 0.04, 0.07) * uNight;                                    // 夜里水面带一点夜空的蓝
+  if (uNight > 0.01) {
+    // 月亮的倒影：被水纹拉长撕碎，被枝影挡一部分
+    vec2 M = vec2(0.7 * uRes.x, 0.68 * uRes.y);
+    vec2 d = p - M;
+    d.x += sin(p.y * 0.22 + uTime * 0.9) * 3.0 + (N(p + uTime * 8.0, 120.0).r - 0.5) * 9.0 + disp.x;
+    float r = length(d * vec2(1.0, 0.85));
+    float brk = clamp(0.5 + 0.8 * N(vec2(p.x * 0.4, p.y * 1.6 + uTime * 6.0), 45.0).g, 0.0, 1.0);
+    // 月影：小一点、碎一点，不要一团发白的光（Amrit 的反馈）
+    float disc = ss(22.0, 14.0, r) * brk;
+    float glow = exp(-r / 90.0) * 0.12;
+    float streak = exp(-abs(d.x) / 14.0) * exp(-abs(d.y) / 110.0) * 0.28 * ss(0.45, 0.75, N(vec2(p.x * 0.5, p.y * 2.5 + uTime * 8.0), 40.0).r);
+    wcol += vec3(0.80, 0.88, 1.0) * (disc * 0.55 + glow + streak) * (1.0 - 0.8 * br) * uNight;
+    // 水面零星的星光
+    vec2 g = floor(p / 9.0);
+    wcol += vec3(0.8, 0.9, 1.0) * step(0.9975, hash2(g + 3.0)) * (0.5 + 0.5 * sin(uTime * 2.0 + hash2(g) * 40.0)) * 0.5 * uNight;
+  }
+  // 雨点涟漪
+  wcol += vec3(0.30, 0.33, 0.30) * rr * 0.5 * (1.0 - 0.45 * uNight);
+  wcol *= 1.0 - 0.06 * clamp(rr, 0.0, 1.0);
+
+  // 水里的叶子（沉在水下的）+ 水面上随水漂的叶子
+  vec2 warp = 9.0 * vec2(sin(p.y * 0.013 + uTime * 0.12), cos(p.x * 0.011 + uTime * 0.1));
+  vec2 F = vec2(FX, FY);
+  wcol = leafLayer(p, p - F * 0.55 + warp * 0.7 + 41.0, 50.0, 0.45 + 0.45 * LEAVES, 8.0, 12.0, 31.0, 1.0, 1.0, uNight, 1.0, wcol);
+  wcol = leafLayer(p, p - F + warp, 62.0, 0.5 + 0.5 * LEAVES, 10.5, 15.0, 7.0, 1.0, 0.0, uNight, 1.0, wcol);
+
+  // 单独模拟的物体：先画水面上的（落定的叶子、涟漪、水黾），再画正在空中飘落的叶子
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    float ty = floor(ob.w), fd = fract(ob.w) / 0.99;
+    vec2 dv = p - ob.xy;
+    if (ty >= 200.0) {
+      fd = fd * fd * (3.0 - 2.0 * fd);
+      // 水黾：细长的身体，六条腿点在水面上，每个脚印一圈小涟漪，池底有六个圆影
+      if (fd < 0.01 || dot(dv, dv) > 600.0) continue;
+      vec2 q = rot(dv, -ob.z);
+      vec2 qs = rot(dv - vec2(4.5, 6.0), -ob.z);
+      float sh = 0.0, rg = 0.0, dm = 0.0, leg = 0.0;
+      for (int k = 0; k < 6; k++) {
+        float r = length(q - DP[k]);
+        sh = max(sh, ss(3.8, 1.6, length(qs - DP[k])));
+        rg = max(rg, ss(1.0, 0.0, abs(r - 2.7)));
+        dm = max(dm, ss(2.7, 1.0, r));
+        leg = max(leg, ss(0.8, 0.2, segD(q, vec2(0.0, DP[k].y * 0.15), DP[k])));
+      }
+      float body = ss(1.0, -0.4, length(q * vec2(1.0, 2.4)) - 3.2);
+      wcol = mix(wcol, wcol * 0.7, sh * 0.35 * fd);
+      wcol += vec3(0.55, 0.56, 0.5) * rg * 0.45 * fd;
+      wcol *= 1.0 - dm * 0.12 * fd;
+      wcol = mix(wcol, vec3(0.06, 0.05, 0.035), max(body, leg * 0.8) * fd);
+    } else if (ty >= 100.0) {
+      // 涟漪：落叶 / 水黾蹬水留下的一两圈
+      float R = ob.z;
+      if (dot(dv, dv) > (R + 6.0) * (R + 6.0)) continue;
+      float r = length(dv), amp = (1.0 - fd) * (1.0 - fd);
+      float v = (ss(2.0, 0.0, abs(r - fd * R)) + 0.5 * ss(1.6, 0.0, abs(r - fd * R * 0.68))) * amp;
+      wcol += vec3(0.30, 0.33, 0.30) * v * 0.55 * (1.0 - 0.5 * uNight);
+      wcol *= 1.0 - v * 0.08;
+    } else if (fd < 0.505) {
+      float sk = (0.5 - fd) * 2.0;                                              // 下沉程度
+      float zi0 = floor(ob.z / 7.0), al = ss(0.0, 1.0, zi0 / 16.0);
+      ob.z -= 7.0 * zi0;
+      if (al < 0.005) continue;
+      float sz = floor(ty / 18.0), rest = ty - sz * 18.0, pal = floor(rest / 3.0), shp = rest - pal * 3.0;
+      float R = (11.0 + 2.2 * sz) * (1.0 - 0.25 * sk);
+      if (dot(dv, dv) > (R * 1.1 + 8.0) * (R * 1.1 + 8.0)) continue;
+      float ds = leafD(rot(dv - vec2(3.0, 4.0), -ob.z) / R, shp) * R;
+      wcol = mix(wcol, wcol * 0.5, ss(3.5, -2.0, ds) * 0.55 * (1.0 - sk) * al);
+      vec4 lc = paintLeaf(rot(dv, -ob.z) / R, shp, pal, hash2(vec2(float(i), 3.3)), R, uNight);
+      wcol = mix(wcol, mix(lc.rgb, wcol, sk * 0.8), ss(0.8, -0.8, lc.w) * (1.0 - sk * 0.85) * al);
+    }
+  }
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    float ty = floor(ob.w), fd = fract(ob.w) / 0.99;
+    if (ty >= 100.0 || fd < 0.505) continue;
+    float h = (fd - 0.5) * 2.0;
+    float zi0 = floor(ob.z / 7.0), al = ss(0.0, 1.0, zi0 / 16.0);
+    ob.z -= 7.0 * zi0;
+    if (al < 0.005) continue;
+    float sz = floor(ty / 18.0), rest = ty - sz * 18.0, pal = floor(rest / 3.0), shp = rest - pal * 3.0;
+    float R = (11.0 + 2.2 * sz) * (1.0 + 0.55 * h);
+    vec2 dv = p - ob.xy;
+    vec2 so = vec2(3.0 + 26.0 * h, 4.0 + 38.0 * h);
+    float tilt = mix(1.0, 0.35 + 0.65 * abs(cos(uTime * 2.6 + float(i))), ss(0.0, 0.3, h));
+    if (dot(dv - so, dv - so) < (R * 1.4 + 10.0) * (R * 1.4 + 10.0) || dot(dv, dv) < (R * 1.2 + 4.0) * (R * 1.2 + 4.0)) {
+      vec2 qs = rot(dv - so, -ob.z) / R; qs.y /= tilt;
+      float ds = leafD(qs, shp) * R;
+      wcol = mix(wcol, wcol * 0.55, ss(3.0 + 7.0 * h, -2.0, ds) * (0.5 - 0.2 * h) * al);
+      vec2 q = rot(dv, -ob.z) / R; q.y /= tilt;
+      vec4 lc = paintLeaf(q, shp, pal, hash2(vec2(float(i), 3.3)), R, uNight);
+      wcol = mix(wcol, lc.rgb, ss(0.8, -0.8, lc.w) * al);
+    }
+  }
+
+  // 岸上：白天有树叶间漏下的光斑晃动，夜里月光灰
+  vec3 sc = b.rgb * (1.0 + (N(p + vec2(uTime * 2.0, uTime), 80.0).r - 0.5) * 0.38 * dayK);
+  sc = moon(sc, uNight);
+  vec3 col = mix(wcol, sc, stone0);
+  col = perchRed(p, col);
+  return col;
+}
+`,
+  objects: [],
+  L: [], S: [], R: [], fallT: 8,
+  leafN() { return Math.min(35, Math.round(12 + 26 * P.leaves)); },
+  newLeaf(x, y) {
+    const sz = Math.min(3, Math.floor(Math.pow(Math.random(), 1.3) * 4));
+    return { x, y, vx: 0, vy: 0, a: Math.random() * 6.28, w: (Math.random() - 0.5) * 0.3, sh: Math.floor(Math.random() * 3), pal: Math.floor(Math.random() * 6),
+      sz, r: 11.0 + 2.2 * sz, st: 'f', t: 0, h: 0, ph: Math.random() * 99, al: 0, dead: false, lost: false };
+  },
+  waterSpot(minS) {
+    for (let k = 0; k < 40; k++) {
+      const x = SAFE.l + 30 + Math.random() * (W - SAFE.l - SAFE.r - 60), y = SAFE.t + 30 + Math.random() * (H - SAFE.t - SAFE.b - 60);
+      if (curS(x, y) > minS) return [x, y];
+    }
+    return [W * Math.random(), H * Math.random()];
+  },
+  syncAll(first) {
+    const n = this.leafN();
+    this.L.forEach((l, k) => { l.dead = k >= n; });
+    while (this.L.length < n) { const [x, y] = this.waterSpot(30); const l = this.newLeaf(x, y); if (first) l.al = 1; this.L.push(l); }
+    const m = Math.min(5, Math.round(P.striders));
+    while (this.S.length > m) this.S.pop();
+    while (this.S.length < m) {
+      const [x, y] = this.waterSpot(50);
+      this.S.push({ x, y, a: Math.random() * 6.28, ta: 0, v: 0, t: 0, next: Math.random() * 3, vis: 0, ph: Math.random() * 99, lost: false });
+      this.S[this.S.length - 1].ta = this.S[this.S.length - 1].a;
+    }
+  },
+  ripple(x, y, size, life) {
+    if (this.R.length >= 8) this.R.shift();
+    this.R.push({ x, y, age: 0, life, size });
+  },
+  init() { P._fx = 0; P._fy = 0; this.syncAll(true); },
+  onResize() { this.L.length = 0; this.S.length = 0; this.R.length = 0; this.syncAll(true); },
+  onSettings() { this.syncAll(false); },
+  step(dt, t) {
+    const ang = Math.PI * 0.96 + 0.4 * Math.sin(t * 0.019) + 0.2 * Math.sin(t * 0.047 + 1.3);   // 水流方向缓缓变化
+    const dx = Math.cos(ang), dy = Math.sin(ang), sp0 = 5.5 * P.flow;
+    P._fx += dx * sp0 * dt; P._fy += dy * sp0 * dt;
+    const Ls = this.L;
+
+    // 定时让一片叶子沉下去，再在别处落下一片新叶
+    this.fallT -= dt;
+    if (this.fallT <= 0 && P.fall > 0) {
+      this.fallT = (60 / P.fall) * (0.6 + 0.8 * Math.random());
+      const c = Ls.filter(l => l.st === 'f');
+      if (c.length) { const l = c[Math.floor(Math.random() * c.length)]; l.st = 's'; l.t = 0; }
+    }
+    const clampA = v => Math.max(0, Math.min(1, v));
+    const C = window.SCAPE_CURSOR, am = C && C.amt ? C.amt() : 1, curOn = !!(C && C.seen && C.on('push')), lifeOn = !!(C && C.seen && C.on('life')), nowS = performance.now() / 1000;
+    const curSp = C && C.seen ? Math.hypot(C.vx, C.vy) : 0;
+    for (const l of Ls) {
+      // 透明度：新叶 / 被新长出的石头压住的叶子淡出淡入；下沉时慢慢变淡
+      if (l.st === 's') { const u = Math.min(1, l.t / 2.8); l.al = 1 - u * u * (3 - 2 * u); }
+      else if (l.st === 'a') l.al = clampA(l.t / 0.9);
+      else {
+        if (!l.lost && !l.dead && FB && curS(l.x, l.y) < -2) l.lost = true;
+        l.al = clampA(l.al + ((l.dead || l.lost) ? -1.2 : 0.7) * dt);
+        if (l.lost && l.al <= 0) { const [x, y] = this.waterSpot(45); l.x = x; l.y = y; l.vx = l.vy = 0; l.lost = false; }
+      }
+      if (l.st === 's') {                                    // 下沉
+        l.t += dt;
+        if (l.t >= 3) {
+          const [x, y] = this.waterSpot(45);
+          l.x = x; l.y = y; l.st = 'a'; l.t = 0; l.vx = l.vy = 0; l.sz = Math.min(3, Math.floor(Math.random() * 4)); l.r = 11.0 + 2.2 * l.sz;
+          l.sh = Math.floor(Math.random() * 3); l.pal = Math.floor(Math.random() * 6); l.al = 0;
+        }
+      } else if (l.st === 'a') {                             // 空中飘落
+        l.t += dt;
+        const u = Math.min(1, l.t / 2.6);
+        l.h = Math.pow(1 - u, 1.2);
+        l.x += (Math.sin(l.t * 2.3 + l.ph) * 16 + dx * sp0 * 0.5) * dt;
+        if (curOn) {                                             // 光标快速划过：飘落的叶子被风带着走
+          const ex = l.x - (C.x + C.vx * 0.05), ey = l.y - (C.y + C.vy * 0.05), k = Math.exp(-(ex * ex + ey * ey) / 8100) * Math.min(1, curSp / 800) * C.k('push');
+          l.x += C.vx * k * 0.35 * dt; l.y += C.vy * k * 0.35 * dt;
+        }
+        l.y += (Math.cos(l.t * 1.7 + l.ph) * 6 + 5) * dt;
+        l.a += 2.5 * Math.sin(l.t * 1.7 + l.ph) * dt;
+        if (u >= 1) { l.st = 'f'; l.h = 0; l.vx = l.vy = 0; l.w = (Math.random() - 0.5) * 0.3; this.ripple(l.x, l.y, 28, 2.2); }
+      } else {                                               // 漂浮
+        const n1 = vnoise(l.x * 0.005 + t * 0.03, l.y * 0.005, 3), n2 = vnoise(l.x * 0.006, l.y * 0.006 + t * 0.03, 4);
+        const sp = sp0 * (0.55 + 0.9 * n1), a2 = ang + (n2 - 0.5) * 1.1;
+        let tx = Math.cos(a2) * sp + (vnoise(t * 0.4 + l.ph, 1, 5) - 0.5) * 1.4, ty = Math.sin(a2) * sp + (vnoise(t * 0.4 + l.ph, 9, 6) - 0.5) * 1.4;
+        l.vx += (tx - l.vx) * Math.min(1, dt * 1.2); l.vy += (ty - l.vy) * Math.min(1, dt * 1.2);
+        const s = curS(l.x, l.y), minS = 8 + l.r * 0.55;
+        let near = 0;
+        if (s < minS + 30) {                                 // 靠岸：挡住往石头里漂的分量，顺着岸滑；贴岸时慢下来，后面的叶子就堆上来
+          const gx = curS(l.x + 4, l.y) - curS(l.x - 4, l.y), gy = curS(l.x, l.y + 4) - curS(l.x, l.y - 4), gl = Math.hypot(gx, gy);
+          if (gl > 0.05) {
+            const nx = gx / gl, ny = gy / gl, vn = l.vx * nx + l.vy * ny;
+            const k = Math.min(1, Math.max(0, (minS + 26 - s) / 26));
+            if (vn < 0) { l.vx -= nx * vn * k; l.vy -= ny * vn * k; }
+            if (s < minS) { const push = (minS - s) * 2.5; l.vx += nx * push * dt * 6; l.vy += ny * push * dt * 6; }
+            near = k;
+            if (s > minS + 3) { l.vx -= nx * 2.0 * dt; l.vy -= ny * 2.0 * dt; }   // 水面张力：叶子有点往岸边靠
+          }
+          if (s < minS + 6) { l.vx *= 1 - dt * 2.5; l.vy *= 1 - dt * 2.5; }
+        }
+        // 涟漪的环经过时把叶子轻轻推开、晃一晃；水黾靠近也会把叶子挤开
+        for (const r of this.R) {
+          const ex = l.x - r.x, ey = l.y - r.y, ed = Math.hypot(ex, ey) || 1, rr = r.age * r.size, off = Math.abs(ed - rr);
+          if (off < 12) {
+            const k = (1 - r.age) * (1 - r.age) * (1 - off / 12) * r.size * 0.8;
+            l.vx += ex / ed * k * dt; l.vy += ey / ed * k * dt; l.a += k * 0.004 * Math.sin(l.ph + t * 3) * (dt * 30);
+          }
+        }
+        if (curOn && C.rips) for (const r of C.rips) {          // 光标留下的涟漪环也会推动叶子
+          const age = nowS - r.t, ex = l.x - r.x, ey = l.y - r.y, ed = Math.hypot(ex, ey) || 1, off = Math.abs(ed - (18 + age * 120));
+          if (off < 20) { const k = Math.exp(-age * 1.15) * r.s * (1 - off / 20) * 40; l.vx += ex / ed * k * dt; l.vy += ey / ed * k * dt; l.a += k * 0.003 * Math.sin(l.ph); }
+        }
+        for (const a of this.S) {
+          const ex = l.x - a.x, ey = l.y - a.y, ed = Math.hypot(ex, ey) || 1;
+          if (ed < 22 + l.r && a.vis > 0.3) { const k = (1 - ed / (22 + l.r)) * (6 + a.v * 0.5); l.vx += ex / ed * k * dt * 4; l.vy += ey / ed * k * dt * 4; }
+        }
+        l.x += l.vx * dt; l.y += l.vy * dt;
+        l.a += l.w * (1 - 0.7 * near) * dt;
+        if (l.x < -60 || l.x > W + 60 || l.y < -60 || l.y > H + 60) {      // 漂出画面：从上游重新进来
+          let px = Math.random() * W, py = Math.random() * H;
+          for (let k = 0; k < 400 && !(px < -40 || px > W + 40 || py < -40 || py > H + 40); k++) { px -= dx * 20; py -= dy * 20; }
+          l.x = px; l.y = py; l.vx = dx * sp0; l.vy = dy * sp0;
+        }
+      }
+    }
+    // 叶子之间互相挤开：靠在岸边的叶子会一片压着一片地堆起来
+    for (let i = 0; i < Ls.length; i++) {
+      const a = Ls[i]; if (a.st === 'a') continue;
+      for (let j = i + 1; j < Ls.length; j++) {
+        const b = Ls[j]; if (b.st === 'a') continue;
+        const ddx = b.x - a.x, ddy = b.y - a.y, min = (a.r + b.r) * 0.8;
+        if (Math.abs(ddx) > min || Math.abs(ddy) > min) continue;
+        const d = Math.hypot(ddx, ddy);
+        if (d < min && d > 0.01) { const k = (min - d) * 2.2 * dt / d; a.x -= ddx * k; a.y -= ddy * k; b.x += ddx * k; b.y += ddy * k; }
+      }
+    }
+
+    // 水黾：白天出来，滑一阵、突然蹬一下窜出去
+    const night = nightNow > 0.5;
+    for (const a of this.S) {
+      if (!a.lost && FB && curS(a.x, a.y) < -2) a.lost = true;
+      a.vis = Math.max(0, Math.min(1, a.vis + (night || a.lost || a.dead ? -0.7 : 0.5) * dt));
+      if (a.lost && a.vis <= 0) { const [x, y] = this.waterSpot(50); a.x = x; a.y = y; a.v = 0; a.lost = false; }
+      a.t += dt;
+      a.a += Math.atan2(Math.sin(a.ta - a.a), Math.cos(a.ta - a.a)) * Math.min(1, dt * 5);    // 转向有个过程
+      if (a.t > a.next) { a.ta = a.a + (Math.random() - 0.5) * 1.6; a.v = 28 + Math.random() * 18; a.next = a.t + 1.5 + Math.random() * 4; if (a.vis > 0.5) this.ripple(a.x, a.y, 11, 1); }
+      a.v *= Math.exp(-dt * 1.9);
+      if (lifeOn && curSp > 250) { const cx = (C.x + C.vx * 0.05) - a.x, cy = (C.y + C.vy * 0.05) - a.y, cd = Math.hypot(cx, cy); if (cd < 140) { const k = (1 - cd / 140) * Math.min(1, curSp / 900); a.ta += Math.atan2(Math.sin(Math.atan2(-cy, -cx) - a.ta), Math.cos(Math.atan2(-cy, -cx) - a.ta)) * Math.min(1, dt * 4 * am * k); a.v = Math.max(a.v, 30 * k * am); } }
+      a.ta += (vnoise(t * 0.3 + a.ph, a.ph, 8) - 0.5) * dt * 1.5;
+      const s = curS(a.x, a.y);
+      if (s < 30) {
+        const gx = curS(a.x + 3, a.y) - curS(a.x - 3, a.y), gy = curS(a.x, a.y + 3) - curS(a.x, a.y - 3);
+        if (Math.hypot(gx, gy) > 0.05) { const want = Math.atan2(gy, gx); a.ta += Math.atan2(Math.sin(want - a.ta), Math.cos(want - a.ta)) * Math.min(1, dt * 3); }
+        if (s < 10) { a.x += gx * dt * 4; a.y += gy * dt * 4; }
+      }
+      if (a.x < SAFE.l + 25 || a.x > W - SAFE.r - 25 || a.y < SAFE.t + 25 || a.y > H - SAFE.b - 25) {
+        const want = Math.atan2(H / 2 - a.y, W / 2 - a.x); a.ta += Math.atan2(Math.sin(want - a.ta), Math.cos(want - a.ta)) * Math.min(1, dt * 2);
+      }
+      const v = a.v + 1.5;
+      a.x += Math.cos(a.a) * v * dt; a.y += Math.sin(a.a) * v * dt;
+    }
+    for (let i = this.R.length - 1; i >= 0; i--) { const r = this.R[i]; r.age += dt / r.life; if (r.age >= 1) this.R.splice(i, 1); }
+
+    while (Ls.length && Ls[Ls.length - 1].dead && Ls[Ls.length - 1].al <= 0) Ls.pop();
+    const wrapA = v => ((v % 6.2832) + 6.2832) % 6.2832;
+    const o = [];
+    for (const l of Ls) {
+      if (l.al < 0.01) continue;
+      const f = l.st === 'a' ? 0.5 + 0.5 * Math.max(0.01, l.h) : l.st === 's' ? Math.max(0.01, 0.5 - 0.5 * Math.min(1, l.t / 3) * 0.97) : 0.5;
+      o.push([l.x, l.y, wrapA(l.a) + 7 * Math.round(l.al * 16), l.sh + 3 * l.pal + 18 * l.sz + f * 0.99]);
+    }
+    for (const a of this.S) o.push([a.x, a.y, a.a, 200 + a.vis * 0.99]);
+    for (const r of this.R) o.push([r.x, r.y, r.size, 100 + Math.min(0.99, r.age) * 0.99]);
+    this.objects = o.slice(0, 48);
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

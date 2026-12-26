@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskland · Open Sky</title>
+<!--
+  Deskland · 晴空（自制，从草地主题的云复制而来：同一套圆组成的云、呼吸、分出的小云、小组件旁的小云）；地面换成天空、加热气球和夜空
+  原注释：Deskland · 草地主题原型（俯视；纯 WebGL2，2D，每帧直接计算）
+  画风参考：钢笔淡彩的插画——黄绿色的草地上一簇簇墨绿的短线，大朵的云飘在上空，云影是一块块深绿
+  - 图标在云里：云和大海主题完全一样（同一个场、同一套圆），草地上还零星飘着几朵云，整朵随风飘
+  - 草地：大块的水彩晕染 + 纸的颗粒；一片片平行的短线画草（疏密跟着区域变）；几道很淡的长线像起伏的地势
+  - 云影：同一个云的形状往右下方偏一段，把草地压成深绿
+-->
+<style>
+  :root { --taskbar: 48px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #5aa6e2; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #desktop { position: fixed; left: 0; top: 0; right: 0; bottom: var(--taskbar); }
+
+  .icon {
+    position: absolute; width: 76px; padding: 4px 2px 5px;
+    display: flex; flex-direction: column; align-items: center;
+    border: 1px solid transparent; border-radius: 4px;
+    user-select: none; touch-action: none; cursor: default;
+  }
+  .icon:hover { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.24); }
+  .icon.sel { background: rgba(0,120,215,.34); border-color: rgba(140,200,255,.7); }
+  .icon.drag { opacity: .88; z-index: 10; transform: scale(1.04); }
+  .icon.settle { transition: left .22s cubic-bezier(.2,.8,.3,1), top .22s cubic-bezier(.2,.8,.3,1); }
+  .icon.born { animation: born .45s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes born { from { opacity: 0; transform: scale(.6); } }
+  .glyph { width: 48px; height: 48px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)) drop-shadow(3px 6px 4px rgba(90,80,110,.25)); pointer-events: none; }
+  .glyph svg { width: 100%; height: 100%; display: block; }
+  .label {
+    margin-top: 3px; max-width: 72px; font-size: 12px; line-height: 15px; color: #fff; text-align: center;
+    text-shadow: 0 0 2px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.85);
+    word-break: break-all; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    pointer-events: none;
+  }
+
+  #taskbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: var(--taskbar);
+    background: rgba(28,32,38,.6); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6);
+    border-top: 1px solid rgba(255,255,255,.08);
+    display: flex; align-items: center; justify-content: center; z-index: 40;
+  }
+  #taskbar .apps { display: flex; gap: 4px; }
+  #taskbar .app { width: 40px; height: 40px; border-radius: 4px; display: grid; place-items: center; }
+  #taskbar .app:hover { background: rgba(255,255,255,.08); }
+  #taskbar .app svg { width: 24px; height: 24px; }
+  #clock { position: absolute; right: 14px; color: #fff; font-size: 12px; line-height: 16px; text-align: right; }
+
+  #panel {
+    position: fixed; top: 14px; right: 14px; width: 284px; max-height: calc(100vh - var(--taskbar) - 28px); overflow: auto;
+    background: rgba(20,52,64,.74); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    color: #eef6f5; border: 1px solid rgba(255,255,255,.14); border-radius: 12px;
+    font-size: 12px; line-height: 1.4; box-shadow: 0 12px 32px rgba(0,0,0,.25); z-index: 50;
+  }
+  #panel.hidden { display: none; }
+  /* 壁纸模式（?wallpaper=1，由桌面宿主程序加载）：真实图标和任务栏由 Windows 自己画 */
+  body.wall #panel, body.wall #taskbar, body.wall #desktop { display: none; }
+  /* 预览模式（?preview=1，设置窗口里）：用半透明的方块示意真实图标的位置 */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost.widget { border-radius: 16px; background: rgba(255,255,255,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #panel header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px; }
+  #panel header b { font-size: 14px; letter-spacing: .06em; }
+  #panel header span { margin-left: 8px; opacity: .55; }
+  #panel.collapsed .body { display: none; }
+  .ibtn { background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .ibtn:hover { opacity: 1; }
+  #panel .body { padding: 0 14px 14px; }
+  .sec { margin-top: 12px; }
+  .sec > .t { opacity: .6; margin-bottom: 6px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(255,255,255,.06); border-radius: 7px; padding: 2px; gap: 2px; }
+  .seg button { background: none; border: 0; color: inherit; padding: 5px 0; border-radius: 5px; cursor: pointer; font: inherit; opacity: .75; white-space: nowrap; }
+  .seg button:hover { opacity: 1; }
+  .seg button.on { background: rgba(255,255,255,.17); opacity: 1; }
+  .slider { margin-top: 9px; }
+  .slider .row { display: flex; justify-content: space-between; }
+  .slider .row span:last-child { opacity: .6; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; margin: 4px 0 0; accent-color: #7fe3d6; }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+  .toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .toggles input { accent-color: #7fe3d6; margin: 0; }
+  .btns { display: flex; gap: 6px; }
+  .btns button {
+    flex: 1; font: inherit; color: inherit; cursor: pointer; padding: 7px 0; border-radius: 7px;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.1);
+  }
+  .btns button:hover { background: rgba(255,255,255,.18); }
+  #stats { margin-top: 12px; padding: 8px 10px; border-radius: 7px; background: rgba(0,0,0,.25); font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px; line-height: 1.6; color: #d4e4e2; }
+  #stats .live { color: #7fe3d6; }
+  .hint { margin-top: 10px; opacity: .5; font-size: 11px; line-height: 1.6; }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<div id="desktop"></div>
+
+<div id="taskbar">
+  <div class="apps">
+    <div class="app"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="9.5" height="9.5" fill="#4cc2ff"/><rect x="12.5" y="2" width="9.5" height="9.5" fill="#4cc2ff"/><rect x="2" y="12.5" width="9.5" height="9.5" fill="#4cc2ff"/><rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#4cc2ff"/></svg></div>
+    <div class="app"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#fff" stroke-width="2"/><path d="M15 15l5 5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+    <div class="app"><svg viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v1H2z" fill="#e09b1d"/><path d="M2 9h20v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="#ffc83d"/></svg></div>
+    <div class="app"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1b8fd6"/><path d="M6 13c1-5 11-6 12 0-3-2-8-2-9 2 0 2 2 3 4 3-4 1-7-1-7-5z" fill="#6fe37a" opacity=".9"/></svg></div>
+    <div class="app"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5" fill="#2b2b2b" stroke="#777"/><path d="M6 9l3 3-3 3M11 15h6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></div>
+  </div>
+  <div id="clock"></div>
+</div>
+
+<aside id="panel">
+  <header>
+    <div><b>Deskland</b><span>晴空 · 原型</span></div>
+    <div><button class="ibtn" id="collapse" title="折叠">–</button></div>
+  </header>
+  <div class="body">
+    <div class="sec"><div class="t">桌面布局</div>
+      <div class="seg">
+        <button data-v="mine">仿你的桌面</button><button data-v="arranged">自动排列</button><button data-v="messy">杂乱</button><button data-v="minimal">极简</button>
+      </div>
+    </div>
+    <div class="sec" id="sliders"></div>
+    <div class="sec toggles">
+      <label><input type="checkbox" data-key="debug">显示云的边界</label>
+      <label><input type="checkbox" data-key="snap">对齐网格</label>
+      <label><input type="checkbox" data-key="cap30">限帧 30fps</label>
+    </div>
+    <div class="sec btns">
+      <button id="btnAdd">＋ 新建文件</button>
+      <button id="btnSeed">换一种云</button>
+    </div>
+    <div id="stats"></div>
+    <div class="hint">拖动图标，松手后云会跟着移动<br>Del 删除 · H 隐藏面板</div>
+  </div>
+</aside>
+<div id="nogl">当前浏览器不支持 WebGL2，无法运行原型。</div>
+
+<script>
+'use strict';
+
+/* ======================================================================
+   参数
+   ====================================================================== */
+const CELL_W = 76, CELL_H = 100;
+const STEP = 5;
+const MORPH_MS = 1800;
+
+const QS = new URLSearchParams(location.search);
+// 系统占用的屏幕边（CSS px）。Windows：任务栏默认在下方 48px；macOS：宿主用 ?safe=上,右,下,左 传入菜单栏和程序坞（程序坞可在左 / 右 / 下，自动隐藏时几乎为 0）
+const SAFE = (v => v.length === 4 && v.every(n => Number.isFinite(n) && n >= 0) ? { t: v[0], r: v[1], b: v[2], l: v[3] } : { t: 0, r: 0, b: 48, l: 0 })
+  ((QS.get('safe') || '').split(',').filter(s => s !== '').map(Number));
+const GRID_X0 = SAFE.l + 4, GRID_Y0 = SAFE.t + 6, TASKBAR = SAFE.b;
+const usableMid = () => [(SAFE.l + W - SAFE.r) / 2, (SAFE.t + H - TASKBAR) / 2];
+const WALL = QS.has('wallpaper');      // 壁纸模式：桌面宿主加载，消息来自宿主
+const PREVIEW = QS.has('preview');     // 预览模式：设置窗口里的缩略预览（iframe），消息来自父页面
+const SHOW_DIAGNOSTICS = !(WALL || PREVIEW); // 托管模式隐藏面板，不同步读回 GPU 或更新隐藏统计、时钟
+// 默认值要和 themes.json 里草地主题的 default 保持一致；grain、quality 不开放调节
+const P = {
+  widgetLand: 1, sigma: 72, warp: 40, edge: 10, cover: 0.3, flow: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
+  debug: false, snap: true, cap30: true,
+  showBoy: 0, showCat: 0, adaptive: 1, night: 0, lantern: 0, fireflies: 0, balloons: 3,
+  cursor: 1, curRipple: 1, curPush: 1, curLife: 1, curAmt: 1,          // 光标互动总开关和三个通道（Open Sky 只用 push）
+};
+const SKY_CURSOR = { cursor: true, cursorFx: { push: ['云和气球让开', 'Clouds part', '光标划过时云团散开、气球被推开，之后慢慢回来', 'Clouds part and balloons drift aside as the cursor passes, then settle back'] }, };
+const CURSOR_KEYS = ['cursor', 'curRipple', 'curPush', 'curLife', 'curAmt'];
+const DEFAULTS = Object.assign({}, P);
+const DISPLAY_KEYS = ['adaptive', 'night'];
+const SLIDERS = [
+  { key: 'sigma',  label: '云团大小', min: 40,  max: 200, step: 1,    fmt: v => v + ' px', act: 'field' },
+  { key: 'cover',  label: '草地上的云', min: 0,   max: 1,   step: 0.01, fmt: v => Math.round(v * 100) + '%' },
+  { key: 'flow',   label: '流动速度', min: 0,   max: 3,   step: 0.05, fmt: v => '×' + v.toFixed(2) },
+  { key: 'balloons', label: '热气球', min: 0, max: 6, step: 1, fmt: v => v + ' 只' },
+];
+
+/* ======================================================================
+   图标与布局数据
+   ====================================================================== */
+const PAGE = '<path d="M12 4h17l9 9v29a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="#fbfbfb" stroke="#c4c4c4"/><path d="M29 4v7a2 2 0 0 0 2 2h7z" fill="#dedede"/>';
+const LINES = '<path d="M24 20h10M24 25h10M24 30h10M24 35h10" stroke="#c9c9c9" stroke-width="1.6"/>';
+const badge = (color, text, size = 11) => `<rect x="4" y="21" width="19" height="19" rx="3" fill="${color}"/><text x="13.5" y="34.5" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="700" font-size="${size}" fill="#fff">${text}</text>`;
+const SVG = {
+  folder: '<path d="M4 12a3 3 0 0 1 3-3h11l4 4h19a3 3 0 0 1 3 3v2H4z" fill="#e09b1d"/><path d="M4 17h40v20a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="#ffc83d"/><path d="M4 17h40v2.5H4z" fill="#ffd978"/>',
+  docx: PAGE + LINES + badge('#185abd', 'W'),
+  xlsx: PAGE + '<path d="M24 19h11v17H24zM24 24.5h11M24 30h11M29.5 19v17" stroke="#9ac9a9" stroke-width="1.3" fill="none"/>' + badge('#107c41', 'X'),
+  pdf:  PAGE + LINES + badge('#d33a2c', 'PDF', 7.5),
+  cad:  PAGE + LINES + badge('#2a7fd4', 'DWG', 7),
+  txt:  PAGE + '<path d="M16 18h16M16 23h16M16 28h16M16 33h10" stroke="#9a9a9a" stroke-width="1.6"/>',
+  png:  PAGE + '<rect x="14" y="17" width="20" height="17" rx="1.5" fill="#8fd0f5"/><path d="M14 30l6-6 5 5 3-3 6 6v1.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 14 34z" fill="#3fa35a"/><circle cx="29" cy="21.5" r="2" fill="#fff4b8"/>',
+  shot: '<rect x="3" y="13" width="42" height="25" rx="1" fill="#1d2129" stroke="#f2f2f2" stroke-width="1.5"/><rect x="6" y="16" width="14" height="3" fill="#5b8def"/><rect x="6" y="21" width="22" height="2" fill="#6c7280"/><rect x="6" y="25" width="18" height="2" fill="#6c7280"/><rect x="31" y="16" width="11" height="18" fill="#2e3440"/>',
+  zip:  PAGE + '<path d="M22 4v4h3v3h-3v3h3v3h-3v3h3v3h-3" stroke="#8a6d3b" stroke-width="2" fill="none"/><rect x="20" y="26" width="7" height="8" rx="1" fill="#8a6d3b"/>',
+  bin:  '<path d="M12 14h24l-2.5 27a3 3 0 0 1-3 2.7H17.5a3 3 0 0 1-3-2.7z" fill="rgba(215,235,250,.55)" stroke="rgba(255,255,255,.9)" stroke-width="1.2"/><path d="M10 12.5h28" stroke="rgba(255,255,255,.95)" stroke-width="2.4" stroke-linecap="round"/><path d="M19 19l1 19M24 19v19M29 19l-1 19" stroke="rgba(255,255,255,.7)" stroke-width="1.2"/>',
+  pc:   '<rect x="5" y="8" width="38" height="26" rx="2" fill="#1f8fe0" stroke="#bfe3ff" stroke-width="1.5"/><path d="M5 30h38" stroke="#0d5fa8" stroke-width="3"/><path d="M19 34l-2 6h14l-2-6z" fill="#9aa7b4"/>',
+};
+const APP_COLORS = ['#e8553e','#2f7de1','#18a058','#8b5cf6','#f59e0b','#0ea5a4','#db2777','#334155','#16a34a','#2563eb'];
+function appSVG(name) {
+  let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `<rect x="5" y="5" width="38" height="38" rx="9" fill="${APP_COLORS[h % APP_COLORS.length]}"/><path d="M5 14a9 9 0 0 1 9-9h20a9 9 0 0 1 9 9v6H5z" fill="#fff" opacity=".14"/>` +
+    `<text x="24" y="31.5" text-anchor="middle" font-family="Segoe UI,Microsoft YaHei,Arial" font-weight="700" font-size="18" fill="#fff">${[...name][0]}</text>`;
+}
+const glyphOf = (name, type) => type === 'app' ? appSVG(name) : SVG[type];
+
+const FILES = [
+  ['回收站','bin'], ['项目资料','folder'], ['2026 报价单.xlsx','xlsx'], ['产品需求.docx','docx'],
+  ['截图_0927.png','png'], ['合同扫描件.pdf','pdf'], ['新建文件夹','folder'], ['设计素材','folder'],
+  ['旅行照片','folder'], ['安装包.zip','zip'], ['会议纪要.docx','docx'], ['壁纸灵感','folder'],
+  ['周报.xlsx','xlsx'], ['草图.png','png'], ['旧备份','folder'], ['微信图片.png','png'], ['说明书.pdf','pdf'], ['简历.docx','docx'], ['支出表.xlsx','xlsx'], ['压缩备份.zip','zip'], ['素材图.png','png'], ['下载','folder'], ['表情包.png','png'], ['工资条.xlsx','xlsx'], ['租房合同.pdf','pdf'], ['日记.docx','docx'], ['桌面截图.png','png'],
+];
+const EXTRA = [
+  ['新建文本文档.txt','txt'], ['新建文件夹 (2)','folder'], ['发票.pdf','pdf'], ['数据导出.xlsx','xlsx'],
+  ['截图_0928.png','png'], ['备忘.txt','txt'], ['归档.zip','zip'], ['新建文件夹 (3)','folder'],
+];
+const APPS = ['回收站','此电脑','微信','飞书','钉钉','腾讯会议','网易云音乐','剪映','Photoshop','Obsidian','VS Code','Krita',
+  'AutoCAD','Rhino','KeyShot','百度网盘','Chrome','Blender','Figma','Notion','QQ','Steam','Eagle','OBS','Kimi','PureRef','EV录屏','NX 12.0','MarkText','Codex'];
+const MISC = [['projects','folder'],['游戏','folder'],['todolist','folder'],['OKR管理.xlsx','xlsx'],['固定成本.xlsx','xlsx'],
+  ['pdfarrange','app'],['stp.log','txt'],['零件.stp','txt'],['零件.3dm','png'],['预览','folder']];
+const RIGHT = [['plot.log','txt'],['工具','folder'],['归档.rar','zip'],['1685x128.png','png'],['微信图片.jpg','png'],['0914.png','png'],
+  ['微信图片 2.jpg','png'],['images.png','png'],['目录.docx','docx'],['api.txt','txt'],['c4ef.png','png'],['0918.png','png'],
+  ['板调整.pdf','pdf'],['recommend.txt','txt'],['button.stp','txt'],['新建文本 (2).txt','txt'],['ugstep21','txt'],['新建文本 (3).txt','txt'],
+  ['工作计划.txt','txt'],['微信图片 3.jpg','png'],['新建 DOCX.docx','docx'],['SEO.txt','txt'],['resend.txt','txt'],['产品介绍.txt','txt'],
+  ['USER.pdf','pdf'],['新建文本.txt','txt'],['餐椅.pur','png'],['PAP-20.pdf','pdf'],['演示文稿.pptx','pdf'],['问题点.txt','txt']];
+function mineCells() {
+  const out = []; let a = 0, m = 0, rgt = 0, sh = 0;
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 10; r++) {
+    const name = APPS[a++];
+    out.push([c, r, name, name === '回收站' ? 'bin' : name === '此电脑' ? 'pc' : 'app']);
+  }
+  for (let r = 0; r < 10; r++) out.push([3, r, ...MISC[m++]]);
+  for (let r = 0; r < 5; r++) out.push([5, r, `零件结构 ${r + 1}.dwg`, 'cad']);
+  out.push([6, 0, '腿测试.bak', 'txt']);
+  for (const [c, r] of [[6,4],[6,5],[6,6],[6,7],[6,8],[7,3],[7,4],[7,5],[7,6],[7,7],[8,4],[8,5],[8,6],[9,2],[9,3],[9,4],[9,5],[9,6]])
+    out.push([c, r, `ScreenShot ${++sh}.png`, 'shot']);
+  for (const [c, r] of [[11,1],[11,2],[11,3],[12,1],[12,2],[12,3],[12,4],[13,1],[13,2],[13,3],[13,4],[14,1],[14,3],[14,4],[15,1],[15,6],
+    [16,4],[16,6],[17,4],[17,5],[17,6],[17,7],[19,4],[19,5],[19,8],[20,0],[20,4],[20,6],[21,0],[21,5],[21,6]]) {
+    const f = RIGHT[rgt++ % RIGHT.length]; out.push([c, r, f[0], f[1]]);
+  }
+  return out;
+}
+
+/* ======================================================================
+   CPU 噪声 + 可平铺噪声纹理
+   ====================================================================== */
+let seed = (Math.random() * 1e6) | 0;
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      let n = tileFbm(u, v, chans[c], 100 + c * 50);
+      d[i + c] = Math.min(Math.max((n - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+    }
+  }
+  return { S, d };
+}
+
+/* ======================================================================
+   陆地场（CPU）：s = 到海岸的有符号距离（<0 陆地）
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  const N = Gw * Gh;
+  NZ = { wx: new Float32Array(N), wy: new Float32Array(N) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0028, y * 0.0028, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0028, y * 0.0028, 2) - 0.47;
+  }
+}
+let fieldMs = 0;
+function computeField(rects) {
+  const t0 = performance.now();
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig);
+  const wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    const chw = r.hw * 0.5, chh = r.hh * 0.5, k = r.k ?? 1;
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += k * Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  // 下限 = 计算范围边缘处的贡献值：范围内外算出的"离岸距离"一致，深海不会出现方框状的接缝
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  fieldMs = performance.now() - t0;
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ======================================================================
+   着色器
+   ====================================================================== */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise, uFA, uFB;
+uniform vec2 uRes, uGrid;
+uniform float uScale, uSeed, uStep, uMix, uTime, uDebug, uEdge;
+#ifdef MEADOW_ACTOR
+uniform sampler2D uActor, uActorShadow;
+uniform vec4 uActorRect;
+#endif
+#ifdef MEADOW_CAT
+uniform sampler2D uCat;
+uniform vec4 uCatRect;
+uniform vec2 uCatShadow;
+uniform float uCatTail;
+#endif
+uniform highp sampler2D uCirc;   // 云的圆（CPU 算好、按格子分好）：每格最多 CIRC_K 个，(x, y, 半径, 色调)，半径 0 = 没有了
+uniform vec2 uCGrid;             // 格子数
+uniform float uCellG;            // 格子大小（px）
+uniform float uNight, uFireflies;
+uniform vec4 uBal[6], uBal2[6];
+uniform int uBalN;
+uniform vec4 uBird[48], uBox[2], uGl, uShoot;     // 鸟群（x, y, 朝向, 大小）/ 两群的包围盒 / 纸飞机风筝孔明灯 / 流星
+uniform float uGlK, uGlA;
+uniform vec4 uLamp;                    // 提灯：屏幕位置 xy、人物缩放 z、亮不亮 w      // uFireflies：萤火虫密度（已乘上夜晚程度）                 // 夜晚：0 白天 → 1 夜里（宿主设置或按时钟自动），月光调色
+out vec4 o;
+
+// ---- 调色板 ----
+const vec3 G_LIGHT = vec3(0.76, 0.83, 0.52), G_MID = vec3(0.62, 0.75, 0.42);  // 草地：浅的黄绿 / 绿（大块水彩晕染）
+const vec3 G_DEEP = vec3(0.52, 0.68, 0.36);                                   // 草地里颜色深一点的几片
+const vec3 INK = vec3(0.24, 0.38, 0.18);                                      // 画草的墨绿短线
+const vec3 SHADOW = vec3(0.56, 0.66, 0.52);                                   // 云影：把草地压成深绿
+const vec3 CLOUD_HI = vec3(1.0, 1.0, 0.99);                                   // 云：朝光外沿的亮白
+const vec3 CLOUD_BODY = vec3(0.90, 0.93, 0.96), CLOUD_SH = vec3(0.80, 0.85, 0.90); // 云：主体 / 偏暗的圆（比大海主题少一些蓝；主体不能太白，白色的图标文字要看得清）
+const vec2 LIGHT = vec2(-0.6, -0.8);                                          // 太阳在左上方
+const vec2 SHADOW_OFF = vec2(115.0, 156.0);                                    // 云影落在右下方，离云远 → 云飘得高
+const int CIRC_K = 36;
+
+float hash2(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
+float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+vec3 moon(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return mix(c, mix(vec3(l), c, 0.35) * vec3(0.46, 0.52, 0.64) + 0.05, uNight); }
+float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+
+// 到云的距离（<0 在云里）：图标周围云团的主体 + 自己格子里的圆（和天空主题同一套）
+// front = true 时顺便找出盖住这个点、圆心最靠下（最前面）的那个圆：fc = (圆心 x, y, 半径, 色调)
+float cloudDist(vec2 q, bool front, inout vec4 fc) {
+  // 云团主体慢慢翻涌：取场的位置随时间轻轻扭动（几个低频正弦叠加），整团云的轮廓在动，不再是死的形状
+  vec2 bw = vec2(sin(q.y * 0.0055 + uTime * 0.21) + 0.6 * sin(q.x * 0.0035 - uTime * 0.13),
+                 cos(q.x * 0.0050 + uTime * 0.18) + 0.6 * sin(q.y * 0.0040 + uTime * 0.11)) * 9.0;   // 低频、慢：整团起伏，边缘不起毛
+  float sF = mix(fieldS(uFA, q + bw), fieldS(uFB, q + bw), uMix);
+  float d = sF - uEdge + 0.6 * 95.0;                                              // 主体：把圆之间的缝填上
+  ivec2 cell = ivec2(floor(q / uCellG)) + 4;                                      // 格子比屏幕左、上多 4 格（右下方的云影要用到），右、下多 3 格
+  if (cell.x < 0 || cell.y < 0 || float(cell.x) >= uCGrid.x || float(cell.y) >= uCGrid.y) return d;
+  for (int k = 0; k < CIRC_K; k++) {
+    vec4 c = texelFetch(uCirc, ivec2(cell.x * CIRC_K + k, cell.y), 0);
+    if (c.z <= 0.0) break;
+    float di = length(q - c.xy) - c.z;
+    d = smin(d, di, 6.0);
+    if (front && di < 0.0 && c.y > fc.y) fc = c;
+  }
+  return d;
+}
+float cloudDist(vec2 q) { vec4 fc = vec4(0.0, -1e9, 0.0, 0.0); return cloudDist(q, false, fc); }
+
+// 到一段线的距离
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+
+// 画草的短线：每个 12×6 的格子里最多一笔，方向跟着大片区域走（一片片平行的排线），疏密也跟着区域变（有的地方密、有的地方空）
+// 只看自己的格子和上下两格（一笔不会伸出左右的格子）
+float grassInk(vec2 p) {
+  const vec2 G = vec2(12.0, 6.0);
+  vec2 c0 = floor(p / G);
+  float ink = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    vec2 c = c0 + vec2(0.0, float(j));
+    vec2 cp = (c + 0.5) * G;
+    float h = hash2(c + 3.1);
+    float dens = 0.75 * ss(0.42, 0.72, N(cp, 900.0).r) * ss(0.35, 0.6, N(cp + 50.0, 380.0).g) + 0.02;   // 一片片、一簇簇地画，中间留空
+    if (h > dens) continue;
+    float ang = (N(cp, 1400.0).g - 0.5) * 0.7 + (hash2(c + 7.7) - 0.5) * 0.3;    // 以接近水平为主，一片里的线大致平行
+    float len = 2.5 + 3.0 * hash2(c + 1.9);                                      // 半长 2.5~5.5px
+    vec2 ctr = cp + (vec2(hash2(c + 4.3), hash2(c + 5.9)) - 0.5) * vec2(2.0, 3.0);
+    vec2 dir = vec2(cos(ang), sin(ang)) * len;
+    float d = segD(p, ctr - dir, ctr + dir);
+    ink = max(ink, (1.0 - ss(0.2, 0.9, d)) * (0.35 + 0.45 * hash2(c + 9.1)));
+  }
+  return ink;
+}
+
+vec3 gGlow = vec3(0.0);                // 夜里的暖光（烧嘴、孔明灯）：在云和夜色之后再加，才不会被压暗
+
+float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+  vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2, v0 = p - p0, v1 = p - p1, v2 = p - p2;
+  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))), vec2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+
+// 热气球包体半宽（q 单位：包体顶 y=-21，裙边 y≈29，吊篮 y 33~38）
+float balW(float y) {
+  if (y < 0.0) return 20.0 * sqrt(max(1.0 - (y / 21.0) * (y / 21.0), 0.0));
+  return 7.0 + 13.0 * (1.0 - ss(1.0, 25.0, y));
+}
+
+// 热气球：ob = (x, y, 大小, 颜色种子)，o2.x = 烧嘴点火程度 0~1
+vec3 balloon(vec2 p, vec3 col, vec4 ob, vec4 o2) {
+  vec2 q = (p - ob.xy) / ob.z;
+  if (abs(q.x) > 34.0 || q.y < -30.0 || q.y > 50.0) return col;
+  float sc = ob.w;
+  float sw = 0.045 * sin(uTime * 0.5 + sc * 1.7) + 0.02 * sin(uTime * 1.3 + sc);      // 吊篮在包体下面轻轻摆
+  vec2 r = q - vec2(0.0, -21.0);
+  q = vec2(cos(sw) * r.x + sin(sw) * r.y, -sin(sw) * r.x + cos(sw) * r.y) + vec2(0.0, -21.0);
+  float haze = clamp((1.55 - ob.z) * 0.45, 0.0, 0.32);                                // 小的 = 远的：发白
+  vec3 A = 0.5 + 0.5 * cos(6.2832 * (sc * 0.13 + vec3(0.0, 0.33, 0.67)));
+  A = mix(A, vec3(dot(A, vec3(0.333))), 0.1);
+  vec3 B = hash2(vec2(sc, 3.0)) < 0.5 ? vec3(1.0, 0.95, 0.85) : 0.5 + 0.5 * cos(6.2832 * (sc * 0.13 + 0.5 + vec3(0.0, 0.33, 0.67)));
+  vec3 BAND = vec3(0.98, 0.90, 0.56);
+  vec3 nTint = mix(vec3(1.0), vec3(0.20, 0.26, 0.46), uNight);
+  vec3 res = col;
+  float cov = 0.0;
+
+  // 吊绳
+  float rope = min(segD(q, vec2(-5.8, 28.5), vec2(-4.0, 33.5)), segD(q, vec2(5.8, 28.5), vec2(4.0, 33.5)));
+  res = mix(res, vec3(0.30, 0.24, 0.18) * nTint, (1.0 - ss(0.25, 0.75, rope)) * 0.8);
+  // 吊篮：藤编纹理，左亮右暗，底部压暗，上沿一圈亮边
+  float bw = 4.7 - 0.7 * ss(33.0, 38.5, q.y);
+  float bask = max(abs(q.x) - bw, max(32.8 - q.y, q.y - 38.6));
+  vec3 bc = vec3(0.60, 0.42, 0.24) * (0.78 + 0.28 * (0.5 + 0.5 * sin(q.x * 3.4) * sin(q.y * 6.0 + 0.9)));
+  bc = mix(bc, bc * 0.6, ss(37.0, 38.6, q.y));
+  bc = mix(bc, vec3(0.74, 0.55, 0.32), ss(33.8, 33.0, q.y) * 0.8);
+  bc *= mix(1.0, 0.78, ss(-0.2, 1.0, q.x / bw));
+  res = mix(res, bc * nTint, ss(0.5, -0.5, bask));
+  cov = max(cov, ss(0.5, -0.5, bask));
+  // 烧嘴座
+  float bu = max(abs(q.x) - 1.5, max(30.4 - q.y, q.y - 32.6));
+  res = mix(res, vec3(0.34, 0.35, 0.38) * nTint, ss(0.4, -0.4, bu));
+
+  // 包体：球形光照 + 一瓣一瓣的伞片 + 横向装饰带
+  float env = q.y < 0.0 ? (length(vec2(q.x / 20.0, q.y / 21.0)) - 1.0) * 20.0 : abs(q.x) - balW(q.y);
+  env = max(env, q.y - 29.0);
+  float envA = ss(0.7, -0.7, env);
+  if (envA > 0.0) {
+    float w = max(balW(q.y), 0.6);
+    float u = clamp(q.x / w, -1.0, 1.0);
+    float g = asin(u) * 1.9099 + 0.5;                                 // 一圈 12 片伞，正面能看到 6 片
+    float gi = floor(g), gf = fract(g), par = mod(gi, 2.0);
+    vec3 ec = mix(A, B, par);
+    float band = ss(8.0, 9.0, q.y) * ss(14.0, 13.0, q.y);
+    ec = mix(ec, mix(BAND, A * 0.8, par), band * 0.95);
+    float nz = sqrt(max(1.0 - u * u, 0.0));
+    vec3 nrm = normalize(vec3(u, clamp(q.y / 22.0, -1.0, 1.0) * 0.55, nz + 0.001));
+    float dif = dot(nrm, normalize(vec3(-0.55, -0.6, 0.62))) * 0.5 + 0.5;
+    ec *= 0.58 + 0.66 * dif;
+    ec = mix(ec, ec * 0.62, (1.0 - ss(0.0, 0.08, min(gf, 1.0 - gf))) * 0.75);     // 伞片接缝
+    ec = mix(ec, ec * 0.55, ss(24.0, 29.0, q.y));                                   // 束口的裙边
+    vec2 hp = q - vec2(-7.5, -8.0);
+    ec += (1.0 - uNight) * 0.22 * exp(-dot(hp, hp) / 30.0);                         // 布面高光
+    vec3 nightEc = ec * vec3(0.20, 0.26, 0.46) + vec3(0.70, 0.78, 0.95) * 0.16 * ss(0.2, 1.0, -u) * (1.0 - ss(0.0, 28.0, q.y));
+    ec = mix(ec, nightEc, uNight);
+    float inner = ss(30.0, 3.0, q.y) * (0.5 + 0.5 * nz);                            // 烧嘴点火时包体里面被照亮，夜里常亮一点
+    float heat = o2.x * (0.35 + 0.65 * uNight) + uNight * 0.28;
+    ec = ec * (1.0 + heat * inner * 1.3 * vec3(1.0, 0.62, 0.28)) + vec3(1.0, 0.6, 0.22) * heat * inner * 0.12;
+    res = mix(res, ec, envA);
+    cov = max(cov, envA);
+  }
+  // 火苗：常明的一点小火 + 点火时一团长火苗，画在最上面
+  float fk = o2.x, L = 1.8 + 0.4 * sin(uTime * 29.0 + sc * 4.0) + 5.5 * fk, hh = 30.4 - q.y;
+  if (hh > -0.5 && hh < L + 1.0) {
+    float k = clamp(hh / L, 0.0, 1.0);
+    float wob = sin(uTime * 23.0 + hh * 1.7 + sc) * 0.5 * k * (0.5 + fk);
+    float fw = (0.5 + 1.1 * (0.4 + 0.6 * fk)) * pow(max(sin(3.1416 * pow(k, 0.7)), 0.0), 0.8);
+    float fa = ss(0.5, -0.4, abs(q.x - wob) - fw) * ss(-0.5, 0.2, hh);
+    vec3 fcol = mix(vec3(1.0, 0.97, 0.8), vec3(1.0, 0.5, 0.12), ss(0.1, 0.9, k));
+    fcol = mix(fcol, vec3(0.5, 0.7, 1.0), ss(0.22, 0.0, k) * 0.7);
+    res = mix(res, fcol, fa * 0.9);
+    cov = max(cov, fa);
+  }
+  return mix(col, mix(res, col, haze * cov), o2.y);                                   // o2.y：整只气球淡入 / 淡出
+}
+// 烧嘴的光晕（夜里明显，白天几乎看不出来）
+vec3 balloonGlow(vec2 p, vec4 ob, vec4 o2) {
+  vec2 q = (p - ob.xy) / ob.z - vec2(0.0, 22.0);
+  float r2 = dot(q, q);
+  if (r2 > 8100.0) return vec3(0.0);
+  float heat = 0.25 + 0.75 * o2.x;
+  return o2.y * vec3(1.0, 0.6, 0.25) * (0.30 * exp(-r2 / 420.0) + 0.10 * exp(-r2 / 2400.0)) * heat * uNight;
+}
+
+// 鸟：侧视的剪影，翅膀上下拍；朝向只决定头在哪边、机身略微俯仰
+float birds(vec2 p) {
+  float a = 0.0;
+  for (int f = 0; f < 2; f++) {
+    vec4 bx = uBox[f];
+    if (p.x < bx.x || p.x > bx.z || p.y < bx.y || p.y > bx.w) continue;
+    int lo = f == 0 ? 0 : 16, hi = f == 0 ? 16 : 48;
+    for (int i = lo; i < hi; i++) {
+      vec4 b = uBird[i];
+      if (b.w <= 0.0) break;
+      vec2 d = p - b.xy; float s = b.w;
+      if (dot(d, d) > 2.4 * s * s) continue;
+      float pit = 0.3 * sin(b.z), cp = cos(pit), sp = sin(pit);
+      vec2 q = vec2(cp * d.x + sp * d.y, -sp * d.x + cp * d.y);
+      float fl = sin(uTime * (22.0 - 1.2 * s) + float(i) * 1.3);
+      vec2 M = vec2(0.5 * s, -0.32 * s * fl), T = vec2(s * (1.0 - 0.18 * abs(fl)), -0.78 * s * fl + 0.15 * s);
+      vec2 qa = vec2(abs(q.x), q.y);
+      float th = 0.55 + 0.07 * s;
+      float dw = min(segD(qa, vec2(0.0), M), segD(qa, M, T));
+      float db = length(vec2(q.x - 0.1 * s * (cos(b.z) > 0.0 ? 1.0 : -1.0), q.y * 1.7)) - 0.24 * s;
+      float al = max(1.0 - ss(th * 0.5, th * 0.5 + 0.7, dw), 1.0 - ss(0.0, 0.7, db));
+      a = max(a, al * (0.55 + 0.45 * clamp(s / 5.0, 0.0, 1.0)));
+    }
+  }
+  return a;
+}
+
+// 远处的纸飞机 / 纸风筝 / 夜里的孔明灯
+vec3 skyToy(vec2 p, vec3 col) {
+  float k = uGlK;
+  float vis = uGlA * (k > 1.5 ? uNight : 1.0 - uNight);
+  if (vis < 0.001) return col;
+  vec2 d = p - uGl.xy; float S = uGl.w;
+  if (dot(d, d) > S * S * 100.0) return col;
+  float ca = cos(uGl.z), sa = sin(uGl.z);
+  vec2 q = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y) / S;
+  if (k < 0.5) {                                              // 纸飞机：会侧倾，机翼看起来忽宽忽窄
+    if (ca < 0.0) q.y = -q.y;
+    float wy = 0.3 + 0.7 * abs(cos(0.55 * sin(uTime * 0.37 + uGl.x * 0.004)));
+    vec2 nose = vec2(1.7, 0.0), tl = vec2(-1.1, -1.05 * wy), tr = vec2(-1.1, 1.05 * wy), tail = vec2(-0.7, 0.0);
+    float dl = sdTri(q, nose, tl, tail) * S, dr = sdTri(q, nose, tr, tail) * S;
+    float fold = 1.0 - ss(0.0, 0.9, segD(q * S, nose * S, tail * S));
+    col = mix(col, mix(vec3(0.98, 0.97, 0.94), vec3(0.62, 0.68, 0.78), fold * 0.7), ss(0.6, -0.6, dl) * vis);
+    col = mix(col, mix(vec3(0.76, 0.81, 0.89), vec3(0.58, 0.65, 0.76), fold * 0.7), ss(0.6, -0.6, dr) * vis);
+  } else if (k < 1.5) {                                       // 纸风筝：两色菱形、竹骨、飘动的尾巴
+    vec2 top = vec2(0.0, -1.6), rt = vec2(1.0, -0.2), bt = vec2(0.0, 1.9), lf = vec2(-1.0, -0.2);
+    float dL = sdTri(q, top, lf, bt) * S, dR = sdTri(q, top, bt, rt) * S;
+    float ty = q.y - 1.9;
+    if (ty > 0.0 && ty < 5.6) {
+      float tx = 0.45 * sin(ty * 1.6 - uTime * 2.4) * min(ty, 1.5);
+      col = mix(col, vec3(0.45, 0.38, 0.34), ss(0.5, -0.3, abs(q.x - tx) * S - 0.3) * ss(5.6, 4.6, ty) * vis * 0.8);
+      for (int j = 1; j <= 4; j++) {
+        float yy = 1.2 * float(j) + 0.1, tb = 0.45 * sin(yy * 1.6 - uTime * 2.4) * min(yy, 1.5);
+        float bow = length(vec2((q.x - tb) / 0.5, (ty - yy) / 0.2)) * 0.2 * S;
+        col = mix(col, j % 2 == 0 ? vec3(0.95, 0.80, 0.35) : vec3(0.92, 0.38, 0.32), ss(0.9, 0.5, bow) * vis);
+      }
+    }
+    col = mix(col, vec3(0.93, 0.38, 0.32), ss(0.6, -0.6, dL) * vis);
+    col = mix(col, vec3(0.99, 0.88, 0.58), ss(0.6, -0.6, dR) * vis);
+    float stick = min(segD(q * S, top * S, bt * S), segD(q * S, lf * S, rt * S));
+    col = mix(col, vec3(0.42, 0.30, 0.22), (1.0 - ss(0.2, 0.7, stick)) * 0.45 * vis * ss(0.6, -0.6, min(dL, dR) - 0.0 + 1.0));
+  } else {                                                    // 孔明灯：暖色的纸灯，底部火源最亮
+    float flick = 0.88 + 0.12 * sin(uTime * 7.0 + uGl.x) * sin(uTime * 3.1);
+    float body = max(abs(q.x) - (0.62 + 0.22 * ss(1.0, -1.0, q.y)), abs(q.y) - 1.0) * S;
+    vec3 lc = mix(vec3(1.0, 0.52, 0.16), vec3(1.0, 0.84, 0.48), ss(1.0, -0.7, q.y)) * flick;
+    col = mix(col, lc, ss(0.6, -0.6, body) * vis);
+    gGlow += vec3(1.0, 0.62, 0.28) * (0.55 * exp(-dot(d, d) / (S * S * 10.0)) + 0.16 * exp(-dot(d, d) / (S * S * 70.0))) * flick * vis;
+  }
+  return col;
+}
+#ifdef MEADOW_CAT
+float catTailMask(vec2 uv) {
+  return smoothstep(.635,.665,uv.x)*smoothstep(.715,.75,uv.y);
+}
+vec4 catColor(vec2 uv) {
+  vec2 pivot=vec2(.68,.73),delta=uv-pivot;
+  // 尾根固定，越靠尾尖摆幅越大；只变形尾巴，身体和四肢保持原位。
+  float angle=-uCatTail*smoothstep(.025,.16,length(delta));
+  float c=cos(angle),s=sin(angle);
+  vec2 source=pivot+vec2(c*delta.x-s*delta.y,s*delta.x+c*delta.y);
+  vec4 body=texture(uCat,uv),tail=texture(uCat,source);
+  body.a*=1.-catTailMask(uv);tail.a*=catTailMask(source);
+  float alpha=body.a+tail.a;
+  return vec4((body.rgb*body.a+tail.rgb*tail.a)/max(alpha,.001),min(alpha,1.));
+}
+#endif
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+
+  // ---------- 天空：白天 / 夜晚各自画好，再按夜晚程度混合 ----------
+  float Hn = p.y / uRes.y, Rm = max(uRes.x, uRes.y);
+  vec2 sunP = uRes * vec2(-0.04, -0.10);                     // 太阳在左上角外面，只留光晕（和云的受光方向一致）
+  vec2 moonP = uRes * vec2(0.17, 0.17);
+  float dS = length(p - sunP);
+  vec3 col = mix(vec3(0.15, 0.43, 0.80), vec3(0.60, 0.80, 0.94), ss(-0.1, 1.05, Hn));
+  col *= 1.0 - 0.07 * ss(0.35, 1.0, p.x / uRes.x);           // 背着太阳的一侧深一点
+  col = mix(col, vec3(1.0, 0.93, 0.76), 0.38 * exp(-dS / (Rm * 0.22)) + 0.20 * exp(-dS * dS / (Rm * Rm * 0.40)));   // 太阳的暖光
+  col = mix(col, vec3(0.90, 0.94, 0.97), ss(0.50, 1.05, Hn) * 0.55);   // 地平线雾气
+  col *= 1.0 + (N(p, 1600.0).b - 0.5) * 0.05;
+  col *= 1.0 + (hash2(floor(p * (0.8 * max(uScale, 1.0)))) - 0.5) * 0.012;
+  if (uNight > 0.001) {                                      // 夜空：深蓝、月亮、银河、星星
+    vec3 ns = mix(vec3(0.012, 0.03, 0.10), vec3(0.07, 0.14, 0.31), ss(-0.1, 1.1, Hn));
+    float dM = length(p - moonP);
+    ns += vec3(0.40, 0.50, 0.80) * (0.20 * exp(-dM * dM / (Rm * Rm * 0.05)) + 0.35 * exp(-dM / 70.0));
+    float bnd = (p.x / uRes.x) * 0.62 + (p.y / uRes.y) * 0.78 - 0.62;
+    ns += vec3(0.30, 0.36, 0.62) * exp(-bnd * bnd / 0.018) * (0.4 + 0.9 * N(p, 520.0).r) * 0.10;
+    float starFade = (1.0 - ss(0.65, 1.05, Hn) * 0.7) * (1.0 - exp(-dM / 90.0));
+    for (int k = 0; k < 2; k++) {
+      float cs = k == 0 ? 11.0 : 37.0;
+      vec2 g = p / cs, id = floor(g);
+      float h = hash2(id + float(k) * 17.0 + 1.0);
+      if (h > (k == 0 ? 0.075 : 0.16)) continue;
+      vec2 sp = 0.2 + 0.6 * vec2(hash2(id + 3.7), hash2(id + 8.1));
+      float dd = length(fract(g) - sp) * cs, mag = hash2(id + 5.5), rad = 0.75 + 0.5 * mag;
+      float tw = 0.7 + 0.3 * sin(uTime * (1.2 + 2.0 * mag) + h * 90.0);
+      float sb = exp(-dd * dd / (rad * rad)) * (0.4 + 0.6 * mag) * tw + (k == 1 ? 0.25 * exp(-dd * dd / 14.0) * tw : 0.0);
+      ns += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.92, 0.75), hash2(id + 9.3)) * sb * starFade;
+    }
+    vec2 mq = (p - moonP) / 26.0;
+    vec3 mc = mix(vec3(0.93, 0.95, 0.90), vec3(0.62, 0.66, 0.70), ss(0.45, 0.75, N(p - moonP, 90.0).g) * 0.8);
+    mc *= (1.0 - 0.25 * ss(0.55, 1.0, length(mq))) * (0.66 + 0.34 * ss(0.8, -0.6, dot(mq, vec2(0.77, 0.64))));
+    ns = mix(ns, mc, ss(1.0, -1.0, dM - 26.0));
+    col = mix(col, ns, uNight);
+  }
+  {                                                          // 高空卷云（细长的丝）+ 远处低空的薄云层
+    vec2 pa = vec2(p.x + p.y * 0.30 + uTime * 2.2, p.y * 4.0);
+    float cov = ss(0.38, 0.72, N(p + vec2(uTime * 0.8, 0.0), 1900.0).g);
+    float st = N(pa, 1150.0).r * 0.65 + N(pa * vec2(1.0, 2.2), 380.0).b * 0.35;
+    float cir = ss(0.46, 0.78, st) * cov * ss(0.95, 0.05, Hn);
+    float bank = ss(0.52, 0.78, N(vec2(p.x * 0.4 + uTime * 0.9, p.y * 1.8), 520.0).g * 0.7 + N(p * vec2(1.0, 2.5), 190.0).a * 0.3) * ss(0.70, 0.96, Hn);
+    vec3 cc0 = mix(vec3(1.0, 0.985, 0.96), vec3(0.42, 0.50, 0.72), uNight);
+    col = mix(col, cc0, cir * mix(0.40, 0.11, uNight));
+    col = mix(col, cc0, bank * mix(0.42, 0.08, uNight));
+  }
+  if (uShoot.w > 0.001) {                                    // 流星
+    vec2 sd2 = vec2(cos(uShoot.z), sin(uShoot.z)), v = p - uShoot.xy;
+    float s = -dot(v, sd2), n = dot(v, vec2(-sd2.y, sd2.x));
+    if (s > -6.0 && s < 150.0 && abs(n) < 6.0) {
+      float tail = exp(-n * n / (2.0 * pow(0.45 + 0.012 * s, 2.0))) * pow(1.0 - clamp(s / 150.0, 0.0, 1.0), 1.8) * ss(-4.0, 3.0, s);
+      float head = exp(-(s * s * 0.15 + n * n) / 4.0);
+      col += vec3(0.85, 0.92, 1.0) * (tail * 0.9 + head * 0.8) * uShoot.w;
+    }
+  }
+#ifdef MEADOW_ACTOR
+  // 人物、风筝和完整投影都先落在草地上，随后由同一层云影和白云覆盖。
+  vec2 actorUV=(p-uActorRect.xy)/uActorRect.zw;
+  actorUV.y=1.0-actorUV.y;
+  float inActor=step(0.0,actorUV.x)*step(0.0,actorUV.y)*step(actorUV.x,1.0)*step(actorUV.y,1.0);
+  vec4 actor=texture(uActor,actorUV);
+  float actorShadow=texture(uActorShadow,actorUV).r*inActor;
+  col=mix(col,col*SHADOW,actorShadow*0.85);
+  col=mix(col,actor.rgb,actor.a*inActor);
+#endif
+
+#ifdef MEADOW_CAT
+  // 只在猫所在的小矩形内启用这份着色器，猫与贴地阴影同样位于云层之下。
+  vec2 catUV=(p-uCatRect.xy)/uCatRect.zw;
+  vec2 catShadowUV=(p-uCatShadow-uCatRect.xy)/uCatRect.zw;
+  vec4 cat=catColor(catUV);
+  float catShadow=catColor(catShadowUV).a;
+  float inCat=step(0.,catUV.x)*step(0.,catUV.y)*step(catUV.x,1.)*step(catUV.y,1.);
+  float inShadow=step(0.,catShadowUV.x)*step(0.,catShadowUV.y)*step(catShadowUV.x,1.)*step(catShadowUV.y,1.);
+  col=mix(col,col*SHADOW,catShadow*inShadow*.78);
+  col=mix(col,cat.rgb,cat.a*inCat);
+#endif
+
+  // ---------- 天上的东西（都在云后面）：纸飞机 / 风筝 / 孔明灯、鸟群、热气球 ----------
+  col = skyToy(p, col);
+  float ba = birds(p);
+  if (ba > 0.0) col = mix(col, mix(vec3(0.16, 0.20, 0.29), col, 0.2), ba * 0.85 * (1.0 - uNight));
+#ifdef SKY_BALLOONS
+  for (int i = 0; i < 6; i++) { if (i >= uBalN) break; col = balloon(p, col, uBal[i], uBal2[i]); gGlow += balloonGlow(p, uBal[i], uBal2[i]); }
+#endif
+
+  // ---------- 云：卡通画法（和大海主题一样）——一个个圆合起来，每个圆色调略有不同，
+  //            只有朝光（左上）的外轮廓一道亮白，里面没有亮面；边缘干净 ----------
+  vec4 fc = vec4(0.0, -1e9, 0.0, 0.0);
+  float d = cloudDist(p, true, fc);
+  float inC = ss(1.0, -1.0, d);
+  if (d < 1.5) {
+    // 立体感按"整团云"来算，不按单个圆（按圆打光会一粒一粒像泡沫）：
+    // 往光那边、背光那边各取一次到云的距离，差值就是这里的云边朝着太阳还是背着太阳（整个轮廓的坡度），只在靠边的一圈起作用
+    float dL = d > -70.0 ? cloudDist(p + LIGHT * 20.0) : d;
+    float dB = d > -70.0 ? cloudDist(p - LIGHT * 26.0) : d;
+    float slope = clamp((dL - dB) / 46.0, -1.0, 1.0);          // >0 朝光的边，<0 背光的边
+    float edgeW = ss(-70.0, -2.0, d);                          // 云边 1，云的深处 0
+    float sunW = exp(-dS / (Rm * 0.45));
+    vec3 cc = fc.y > -1e8 ? mix(CLOUD_BODY, CLOUD_SH, fc.w * 0.25) : CLOUD_BODY;
+    float cShade = ss(0.10, -0.35, slope) * edgeW;
+    float cRim = ss(0.15, 0.55, slope) * ss(-14.0, -1.0, d);
+    cc = mix(cc, CLOUD_SH, cShade * 0.5);              // 背光的边：一道柔和的淡紫
+    cc = mix(cc, mix(CLOUD_HI, vec3(1.0, 0.95, 0.82), sunW * 0.7), cRim * 0.85);   // 朝光的边：贴着轮廓一道亮白（靠太阳那边偏暖）
+    cc += vec3(0.015, 0.008, -0.01) * slope * edgeW;                            // 朝光微暖、背光微冷
+    cc = mix(cc, vec3(1.0, 0.96, 0.86), 0.10 * sunW);
+    if (fc.y > -1e8 && fc.z > 1.0) {                           // 鼓包叠在一起的地方一道很淡的折痕（只在云里面）
+      float inr = fc.z - length(p - fc.xy);
+      float crease = (1.0 - ss(0.0, 7.0, inr)) * ss(0.0, 1.5, inr) * ss(-6.0, -16.0, d);
+      cc = mix(cc, CLOUD_SH, crease * 0.12);
+    }
+    cc *= mix(1.0, 1.03, ss(-25.0, -110.0, d));                // 云的深处略亮
+    cc = mix(cc, vec3(0.88, 0.93, 0.97), ss(0.6, 1.0, Hn) * 0.22);   // 靠近地平线的云被雾气蒙一层
+    if (uNight > 0.001) {                                      // 夜里：灰蓝的云身，月亮那一侧更亮，朝月的边勾一道月光
+      float mL = exp(-length(p - moonP) / (Rm * 0.30));
+      vec3 cn = mix(vec3(0.21, 0.26, 0.42), vec3(0.12, 0.16, 0.29), cShade * 0.85) + vec3(0.16, 0.19, 0.27) * mL;
+      cn = mix(cn, vec3(0.72, 0.80, 0.97), cRim * (0.55 + 0.35 * mL));
+      cn *= mix(1.0, 1.10, ss(-25.0, -110.0, d));
+      cc = mix(cc, cn, uNight);
+    }
+    col = mix(col, cc, inC);
+  }
+  if (uDebug > 0.5) col = mix(col, vec3(0.9, 0.15, 0.15), 1.0 - ss(0.0, 1.5, abs(d)));
+  col += gGlow * (1.0 - inC * 0.85);                       // 烧嘴 / 孔明灯的暖光
+  // 提灯的光：在夜色调色之后加，才不会被一起压暗；只是灯旁边很淡的一圈暖光 + 灯芯一点亮
+  if (uLamp.w > 0.5) {
+    float dl = length(p - uLamp.xy), r = 34.0 * uLamp.z;
+    float underCloud = ss(1.0, -6.0, d);                  // 被云遮住时只透出一点点光
+    col += vec3(1.0, 0.74, 0.4) * (0.22 * exp(-dl * dl / (r * r)) + 0.55 * exp(-dl * dl / (0.06 * r * r))) * uNight * mix(1.0, 0.12, underCloud);
+  }
+  // 夜里的萤火虫：数量由设置里的"萤火虫"决定（0 = 没有）；一只只慢慢飘、一闪一闪
+  if (uFireflies > 0.001) {
+    vec2 g = p / 110.0, id = floor(g), f = fract(g);
+    float fl = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o2 = vec2(float(i), float(j)), c = id + o2;
+      float h1 = hash2(c + 11.3), h2 = hash2(c + 27.7);
+      if (h1 > uFireflies) continue;
+      vec2 pos = o2 + 0.5 + 0.38 * vec2(sin(uTime * (0.22 + 0.2 * h1) + h2 * 6.28), cos(uTime * (0.18 + 0.2 * h2) + h1 * 6.28));
+      float d = length(f - pos) * 110.0;
+      float blink = smoothstep(0.35, 1.0, sin(uTime * (0.7 + h2) + h1 * 40.0));
+      fl += blink * (exp(-d * d / 6.0) + 0.35 * exp(-d * d / 90.0));
+    }
+    col += vec3(0.86, 1.0, 0.5) * fl * uNight;
+  }
+  o = vec4(col, 1.0);
+}`;
+
+/* ======================================================================
+   WebGL
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PR = program(FS.replace('#version 300 es', '#version 300 es\n#define SKY_BALLOONS'));
+let actorPR = null,catPR = null,catActorPR = null;
+gl.bindVertexArray(gl.createVertexArray());
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign;
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+// 两张陆地场纹理：from → to 之间插值
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // R16F 奇数宽度行也按紧凑数据上传
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+// 小组件的云按"组"来放：挨得近的小组件（以及离它们很近的图标）算一个整体，按整体的外框放云，
+// 不再每个小组件各放一套（挨着时会叠得很怪）。每组：右下角一团；组比较大时右上角再一团；左上角一朵自己飘的小云（大小跟着组走）
+function widgetGroups() {
+  const gap = P.sigma * 1.4, near = (a, b) => a.x - gap < b.x + b.w && b.x - gap < a.x + a.w && a.y - gap < b.y + b.h && b.y - gap < a.y + a.h;
+  const groups = widgets.map(w => [w]);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let a = 0; a < groups.length && !merged; a++) for (let b = a + 1; b < groups.length && !merged; b++)
+      if (groups[a].some(x => groups[b].some(y => near(x, y)))) { groups[a].push(...groups.splice(b, 1)[0]); merged = true; }
+  }
+  return groups.map(g => {
+    const members = g.concat(icons.filter(ic => g.some(w => near(w, ic))));   // 挨着的图标也算进外框
+    const x0 = Math.min(...members.map(m => m.x)), y0 = Math.min(...members.map(m => m.y));
+    const x1 = Math.max(...members.map(m => m.x + m.w)), y1 = Math.max(...members.map(m => m.y + m.h));
+    const ws = g.reduce((a, w) => a + w.w * w.h, 0);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, area: ws, n: g.length, withIcons: members.length > g.length };
+  });
+}
+// 每组的云有几种摆法，按组的位置挑一种，过一阵子（约 50~80 秒）再慢慢换成另一种：
+// 0 右下大、左上小；1 左下大、右上小；2 右边一长条、左下小；3 左边一长条、右上小。组越大、小组件越多，云越厚
+const groupHash = G => { const h = Math.sin(Math.round(G.x / 40) * 12.9898 + Math.round(G.y / 40) * 78.233) * 43758.5453; return h - Math.floor(h); };
+function groupVariant(G) {
+  const h = groupHash(G), period = 50 + 30 * h;
+  return (Math.floor(h * 4) + Math.floor((performance.now() / 1000 + h * period) / period)) % 4;
+}
+const widgetRim = G => {
+  const big = Math.max(G.w, G.h) >= 300 || G.n > 1, k = big ? 1.0 : 0.9, th = big ? 0.34 : 0.28;
+  const at = (fx, fy, fw, fh, kk = k) => ({ x: G.x + G.w * fx, y: G.y + G.h * fy, w: G.w * fw, h: G.h * fh, k: kk });
+  switch (groupVariant(G)) {
+    case 0: return [at(0.3, 1 - th, 0.68, th), at(0.0, 0.0, 0.3, 0.2, k * 0.75)].concat(big ? [at(0.78, 0.35, 0.2, 0.3, k * 0.8)] : []);
+    case 1: return [at(0.02, 1 - th, 0.66, th), at(0.7, 0.0, 0.28, 0.2, k * 0.75)].concat(big ? [at(0.02, 0.35, 0.2, 0.3, k * 0.8)] : []);
+    case 2: return [at(1 - th * 0.75, 0.1, th * 0.75, 0.82), at(0.0, 0.8, 0.32, 0.18, k * 0.75)].concat(big ? [at(0.4, 0.84, 0.4, 0.16, k * 0.8)] : []);
+    default: return [at(0.0, 0.08, th * 0.75, 0.84), at(0.7, 0.0, 0.28, 0.18, k * 0.75)].concat(big ? [at(0.35, 0.86, 0.4, 0.14, k * 0.8)] : []);
+  }
+};
+let widgetSig = '';
+function checkWidgetLayouts() {                              // 某组换了摆法：云慢慢挪过去（比图标移动的过渡慢很多）
+  const sig = widgetGroups().map(groupVariant).join(',');
+  if (sig === widgetSig) return;
+  const first = widgetSig === '';
+  widgetSig = sig;
+  if (!first && FB) commit(false, 9000);
+}
+// widgetLand：小组件周围的云量（倍数，0 = 不长云），和图标分开调
+const iconRects = () => { const wl = Math.max(0, Math.min(2, +P.widgetLand)); return icons.map(ic => Object.assign({}, ic, { wk: 1 })).concat(wl > 0.001 ? widgetGroups().flatMap(widgetRim).map(ic => Object.assign({}, ic, { wk: wl })) : []).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2), k: (ic.k ?? 1) * ic.wk })); };
+function commit(fromEmpty = false, slowMs = 0) {
+  const nf = computeField(P.adaptive ? iconRects() : []);
+  const target = 1 - toI;
+  if (fromEmpty || !FA || !FB) { FA = computeField([]); uploadField(toI, FA); }
+  else if (curMix < 1) {
+    // 新位置到来时保留上一帧真正显示的形状，不先跳到上一次的目标。
+    // 只在过渡被打断时合成一次小网格；CPU 云团和 GPU 主体使用同一份场。
+    const s = new Float32Array(FB.s.length), a = 1 - curMix;
+    for (let i = 0; i < s.length; i++) s[i] = FA.s[i] * a + FB.s[i] * curMix;
+    FA = { s };
+    uploadField(toI, FA);
+  } else FA = FB;
+  FB = nf;
+  uploadField(target, FB);
+  fromI = toI; toI = target;
+  curMix = 0;                                    // 下一帧之前再收到消息，也从同一可见状态开始
+  massList = null;
+  morphT0 = performance.now();
+  morphDur = fromEmpty ? 2600 : slowMs || MORPH_MS;
+}
+function refresh() {
+  FA = FB = computeField(P.adaptive ? iconRects() : []);
+  uploadField(toI, FB);
+  fromI = toI; curMix = 1; morphT0 = -1e9; massList = null;
+}
+
+/* ======================================================================
+   当前的场（图标挪动时在新旧两张之间过渡）
+   ====================================================================== */
+let curMix = 1;
+const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
+
+/* ======================================================================
+   云的圆：每帧在 CPU 上算好所有的圆（几百个），按格子分好上传成一张小纹理，着色器只读自己格子里的几个
+   - 图标周围的云团：固定的格子里各放一个圆（随机位置、随机大小），圆心要在云团里面，越靠云边圆越小
+     → 边全是圆弧；圆的大小各自慢慢呼吸；图标挪动时跟着场平滑地长大 / 缩小
+   - 天上的小云：一朵朵完整的云，由大小不一的圆组成（底下一排、上面堆几个，底部较平），整朵随风飘
+   ====================================================================== */
+const CELL_G = 48, CIRC_K = 36;
+let circStats = null, circTex = null, circBuf = null, cgW = 0, cgH = 0;
+const rnd1 = (x, y, k) => hash2(x, y, k);                  // 固定的随机数（和换种子一起变）
+const skyClouds = [];
+let flowT = 0;
+function makeSkyCloud(x) {
+  const rnd = Math.random, R = 95 * 1.2;                 // 轮廓大一些（云厚一些，才放得下大圆）；圆的大小还是按 95 算
+  // 1) 大致的轮廓：底下一排大圆（中间大、两边小），上面再堆几个 → 底宽上窄的一团
+  const n = 3 + Math.floor(rnd() * 3), w = R * (1.0 + n * 0.5);
+  const body = [];
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0 : i / (n - 1) - 0.5, r = R * (0.6 - Math.abs(t) * 0.45 + rnd() * 0.12);
+    body.push([t * w, -r * 0.55, r]);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const t = n === 2 ? 0 : i / (n - 2) - 0.5, r = R * (0.55 + rnd() * 0.25);
+    body.push([t * w * 0.6 + (rnd() - 0.5) * R * 0.4, -R * (0.5 + rnd() * 0.35), r]);
+  }
+  if (rnd() < 0.6) body.push([(rnd() - 0.5) * w * 0.3, -R * 1.05, R * (0.4 + rnd() * 0.15)]);
+  // 离轮廓边多远（<0 在云里）
+  const ciOf = (px, py) => { let d = 1e9; for (const [cx, cy, r] of body) d = Math.min(d, Math.hypot(px - cx, py - cy) - r); return d; };
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [cx, cy, r] of body) { x0 = Math.min(x0, cx - r); x1 = Math.max(x1, cx + r); y0 = Math.min(y0, cy - r); y1 = Math.max(y1, cy + r); }
+  // 2) 和图标下方的云一样：每层一张格子、每格随机一个圆，圆心要在轮廓里，越靠边越小；
+  //    小圆、很小的圆只长在靠边的一圈，而且要和比它大的圆叠住一截（不会有飘在外面的小点）
+  const circles = [];
+  const S = 0.62 / 1.2;                                     // 中圆的格子和原来一样大（59px）
+  const layer = (G, size, band, bandFn, attach) => {
+    for (let gy = Math.floor((y0 - G) / G); gy <= Math.ceil((y1 + G) / G); gy++) for (let gx = Math.floor((x0 - G) / G); gx <= Math.ceil((x1 + G) / G); gx++) {
+      const px = (gx + 0.1 + rnd() * 0.8) * G, py = (gy + 0.1 + rnd() * 0.8) * G;
+      const ci = ciOf(px, py);
+      if (ci > 0 || ci < band) continue;
+      let r = G * (size[0] + (size[1] - size[0]) * rnd()) * bandFn(ci);
+      if (attach) {
+        let att = 0;
+        for (const [cx, cy, cr] of circles) att = Math.max(att, sstep(0.2 * r, 0.6 * r, cr + r - Math.hypot(cx - px, cy - py)));
+        r *= att;
+      }
+      r *= sstep(5, 11, r);
+      if (r > 0.5) circles.push([px, py, r, rnd()]);
+    }
+  };
+  const Rm = R * S;
+  // 大圆：只长在云厚的地方（圆心在轮廓里够深），云里就有几个大圆弧
+  const Gb = 90;
+  layer(Gb, [0.55, 0.85], -1e9, ci => sstep(-0.2 * Gb, -0.65 * Gb, ci), false);
+  layer(Rm, [0.6, 0.95], -1e9, ci => sstep(-0.1 * Rm, -0.7 * Rm, ci), false);
+  // 云的深处圆之间不能有缝：轮廓的大圆缩一点垫在底下
+  for (const [cx, cy, r] of body) if (r > 0.75 * Rm) circles.push([cx, cy, r - 0.75 * Rm, rnd()]);
+  layer(34 * 0.85, [0.5, 0.9], -1.0 * Rm, ci => sstep(-0.05 * Rm, -0.35 * Rm, ci) * (1 - sstep(-0.7 * Rm, -1.0 * Rm, ci)), true);
+  layer(24 * 0.85, [0.45, 0.8], -0.6 * Rm, ci => sstep(0, -0.2 * Rm, ci) * (1 - sstep(-0.4 * Rm, -0.6 * Rm, ci)), true);
+  const y = SAFE.t + 80 + rnd() * (H - SAFE.t - TASKBAR - 120);
+  return { x, y, circles, v: 0.7 + rnd() * 0.6, grow: 0, hw: Math.max(-x0, x1) + 20 };
+}
+// 每个小组件左上角一朵自己飘的小云：绕着小组件左上角慢慢转悠、时大时小（跟着小组件位置走）
+const widgetPuffs = new Map();
+function syncWidgetPuffs() {
+  const keep = new Set();
+  for (const ic of widgetGroups()) {
+    const key = Math.round(ic.x / 40) + ',' + Math.round(ic.y / 40) + ',' + Math.round(ic.w / 40) + ',' + Math.round(ic.h / 40);
+    keep.add(key);
+    let c = widgetPuffs.get(key);
+    if (!c) {
+      c = makeSkyCloud(ic.x); const sc = Math.max(0.24, Math.min(0.42, Math.sqrt(ic.w * ic.h) / 800)) * (0.9 + Math.random() * 0.2);   // 小组件小，小云也小
+      c.circles = c.circles.map(([dx, dy, r, ph]) => [dx * sc, dy * sc, r * sc, ph]);
+      c.hw *= sc; c.tether = true; c.ph = Math.random() * 6.283;
+      widgetPuffs.set(key, c); skyClouds.push(c);
+    }
+    c.ax = ic.x + ic.w * 0.08; c.ay = ic.y + ic.h * 0.12; c.dying = false;
+  }
+  for (const [key, c] of widgetPuffs) if (!keep.has(key)) { c.dying = true; widgetPuffs.delete(key); }
+}
+// 偶尔从图标 / 小组件的云团边上分出一朵小云：从云边慢慢鼓出来、随风飘走、再慢慢散掉（每 8~20 秒一次，跟着流动速度）
+let nextPuff = 6;
+function budPuff() {
+  if (!massList || !FB || !(icons.length || widgets.length)) return;
+  for (let k = 0; k < 30; k++) {
+    const i = Math.floor(Math.random() * (massList.length / 4)) * 4;
+    const x = massList[i], y = massList[i + 1], ci = curS(x, y) - P.edge;
+    if (ci > -10 || ci < -60 || x < SAFE.l || x > W - SAFE.r) continue;      // 要在云团靠边的地方
+    const c = makeSkyCloud(x), sc = 0.32 + Math.random() * 0.18;
+    c.circles = c.circles.map(([dx, dy, r, ph]) => [dx * sc, dy * sc, r * sc, ph]);
+    c.hw *= sc; c.y = y; c.v *= 1.3; c.mini = true; c.life = 10 + Math.random() * 10;
+    skyClouds.push(c);
+    return;
+  }
+}
+/* ---------- 光标：云被轻轻拨开、绕一下，再慢慢飘回；热气球被推开（宿主发 {t:'cursor'}，浏览器预览用 mousemove） ---------- */
+const CURS = { x: -1e4, y: -1e4, vx: 0, vy: 0, act: 0, t: 0, moved: 0, seen: false };
+function cursorIn(x, y) {
+  const now = performance.now() / 1000;
+  if (CURS.seen && now - CURS.t < 0.5) {
+    const dt = Math.max(1 / 120, now - CURS.t);
+    CURS.vx += ((x - CURS.x) / dt - CURS.vx) * 0.35; CURS.vy += ((y - CURS.y) / dt - CURS.vy) * 0.35;
+  } else { CURS.vx = CURS.vy = 0; }
+  if (Math.abs(x - CURS.x) + Math.abs(y - CURS.y) > 0.5) CURS.moved = now;
+  CURS.x = x; CURS.y = y; CURS.t = now; CURS.seen = true;
+}
+function cursorStep(dt) {
+  const now = performance.now() / 1000;
+  if (now - CURS.moved > 0.12) { const k = Math.min(1, dt * 6); CURS.vx -= CURS.vx * k; CURS.vy -= CURS.vy * k; }
+  const target = CURS.seen && now - CURS.moved < 2.5 ? 1 : 0;
+  CURS.act += (target - CURS.act) * Math.min(1, dt * (target ? 4 : 0.8));
+}
+// 光标对 (x, y) 处物体的推力：返回目标位移 [tx, ty]（离光标越近、光标越快越大；带一点绕行的旋转）
+function cursorPush(x, y, R, amp) {
+  if (CURS.act < 0.02 || P.cursor === 0 || P.curPush === 0) return null;     // 总开关 / 推开通道关了就不反应
+  const dx = x - (CURS.x + CURS.vx * 0.05), dy = y - (CURS.y + CURS.vy * 0.05), l2 = dx * dx + dy * dy;   // 按光标速度外推 0.05s，反应不拖在后面
+  if (l2 > 9 * R * R) return null;
+  const l = Math.sqrt(l2) + 0.001, f = CURS.act * Math.exp(-l2 / (R * R)), sp = Math.min(1, Math.hypot(CURS.vx, CURS.vy) / 700);
+  const m = amp * (P.curAmt || 1) * f * (0.25 + 0.75 * sp), sw = Math.sign(CURS.vx * dy - CURS.vy * dx) * 0.35;
+  return [(dx / l - dy / l * sw) * m, (dy / l + dx / l * sw) * m, f];
+}
+function stepSkyClouds(dt) {
+  cursorStep(dt);
+  for (const c of skyClouds) for (const ci of c.circles) {        // 每个圆各自一个弹簧偏移：推开快、飘回慢
+    const pu = cursorPush(c.x + ci[0], c.y + ci[1], 120, 46);
+    const tx = pu ? pu[0] : 0, ty = pu ? pu[1] : 0, rate = pu && pu[2] > 0.02 ? 3.0 * Math.max(0.6, P.curAmt || 1) : 0.45;
+    ci[4] = (ci[4] || 0) + (tx - (ci[4] || 0)) * Math.min(1, dt * rate);
+    ci[5] = (ci[5] || 0) + (ty - (ci[5] || 0)) * Math.min(1, dt * rate);
+  }
+  flowT += dt * P.flow;                                     // 云自己的时钟：流动速度越快，鼓包呼吸得也越快
+  if (P.flow > 0 && !paused && (nextPuff -= dt * P.flow) <= 0) { nextPuff = 5 + Math.random() * 9; budPuff(); }
+  if (!paused && widgets.length && (checkWidgetLayouts.t = (checkWidgetLayouts.t || 0) + dt) > 1) { checkWidgetLayouts.t = 0; checkWidgetLayouts(); }
+  const want = Math.round(P.cover * 10);
+  // 数量变少：多出来的慢慢缩小消失；变多：直接在画面里淡入（找一块别的小云不太挤的地方）
+  const alive = skyClouds.filter(c => !c.dying && !c.mini && !c.tether);
+  for (let i = want; i < alive.length; i++) alive[i].dying = true;
+  for (let n = alive.length; n < want; n++) {
+    let best = null, bestD = -1;
+    for (let k = 0; k < 20; k++) {
+      const c = makeSkyCloud(Math.random() * W);
+      const dmin = Math.min(1e9, ...skyClouds.map(o => Math.hypot((o.x - c.x) / 1.6, o.y - c.y)));
+      if (dmin > bestD) { bestD = dmin; best = c; }
+    }
+    skyClouds.push(best);
+  }
+  for (let i = skyClouds.length - 1; i >= 0; i--) {
+    const c = skyClouds[i];
+    if (c.tether) {                                          // 小组件旁的小云：绕着锚点慢慢飘
+      const t = flowT * 0.12 + c.ph;
+      c.x = c.ax + 46 * Math.sin(t) + 18 * Math.sin(t * 2.3);
+      c.y = c.ay + 26 * Math.cos(t * 0.8) + 10 * Math.sin(t * 1.7);
+      c.grow = c.dying ? c.grow - dt * 0.3 : Math.min(1, c.grow + dt * 0.3);
+      if (c.grow <= 0) skyClouds.splice(i, 1);
+      continue;
+    }
+    c.x += P.flow * 10 * c.v * dt;                          // 流动速度 ×1 时约 10px/秒
+    c.grow = c.dying ? c.grow - dt * 0.3 : Math.min(1, c.grow + dt * 0.3);   // 约 3 秒长出来 / 散掉
+    if (c.grow <= 0) { skyClouds.splice(i, 1); continue; }
+    if (c.mini && (c.life -= dt * P.flow) <= 0) c.dying = true;
+    if (c.mini && c.x - c.hw > W + 50) { skyClouds.splice(i, 1); continue; }
+    // 飘出画面：从上风那边画面外重新飘进来
+    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(0); n.x = -n.hw - 60; n.grow = 1; skyClouds[i] = n; }   // 新云整朵在画面外（用它自己的半宽）才进场
+  }
+}
+const sstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+let massList = null, massT = -1e9;
+function buildMassCircles() {
+  const list = [];
+  // 图标周围的云团：三层圆（大 / 小 / 很小），每层是一张固定的格子，每格随机放一个圆。
+  // 圆的基础大小只看圆心在云团里多深，图标不动就不变；显不显示也按基础大小决定，
+  // 最后才乘上很轻（±4%）、很慢（一圈 50~70 秒）的"呼吸" → 圆的大小不会忽大忽小
+  const R = 95;
+  // big：大圆按格子存起来（用基础大小，不含呼吸），小圆要找得到挨着的大圆
+  const big = new Map();
+  const layer = (G, k0, size, band, isBig) => {
+    if (!FB) return;
+    for (let cy = -Math.ceil(2 * R / G); cy <= Math.ceil((H + 2 * R) / G); cy++) for (let cx = -Math.ceil(2 * R / G); cx <= Math.ceil((W + 2 * R) / G); cx++) {
+      const ox = rnd1(cx, cy, k0), oy = rnd1(cx, cy, k0 + 1), rr = rnd1(cx, cy, k0 + 2), ph = rnd1(cx, cy, k0 + 3);
+      const x = (cx + 0.1 + ox * 0.8) * G, y = (cy + 0.1 + oy * 0.8) * G;
+      const ci = curS(x, y) - P.edge;                        // 圆心处离云团边多远（<0 在云团里）
+      if (ci > 0 || ci < band[1] - 10) continue;
+      let r = G * (size[0] + (size[1] - size[0]) * rr) * band[2](ci);
+      // 要和云团连在一起：碰得到主体（主体边在 ci = -0.6R 处），或（小圆）和某个大圆叠住一截
+      const gap = ci + 0.6 * R;
+      let att = sstep(gap - 4, gap + 12, r);
+      if (!isBig) {
+        const bx = Math.floor(x / R), by = Math.floor(y / R);
+        for (let j = by - 1; j <= by + 1; j++) for (let i = bx - 1; i <= bx + 1; i++) {
+          const o = big.get(i + ',' + j);
+          if (!o) continue;
+          const ov = o[2] + r - Math.hypot(o[0] - x, o[1] - y);        // 叠住了多少
+          att = Math.max(att, sstep(0.2 * r, 0.6 * r, ov));
+        }
+      }
+      r *= att;
+      r *= sstep(5, 11, r);                                   // 太小的圆慢慢缩没，不留小点
+      if (r < 0.5) continue;
+      if (isBig) big.set(cx + ',' + cy, [x, y, r]);
+      list.push(x, y, r, ph);                                // 呼吸、变形、飘动都在每一帧里算（这里每 0.5 秒才重建一次）
+    }
+  };
+  // 大圆：圆心在云团里，越靠云边越小
+  layer(R, 1, [0.55, 0.9], [0, -1e9, ci => sstep(-0.15 * R, -0.8 * R, ci)], true);
+  // 小圆：靠云边的一圈（再往里会被大圆盖住，看不见）
+  layer(34, 11, [0.5, 0.9], [0, -1.0 * R, ci => sstep(-0.05 * R, -0.3 * R, ci) * (1 - sstep(-0.7 * R, -1.0 * R, ci))], false);
+  // 很小的圆：贴着云边一圈，让轮廓上的小鼓包更多
+  layer(24, 21, [0.45, 0.8], [0, -0.6 * R, ci => sstep(0, -0.15 * R, ci) * (1 - sstep(-0.4 * R, -0.6 * R, ci))], false);
+  return list;
+}
+// 云里的圆在动：每个圆绕着原来的位置慢慢转一个小圈（约 6~15px，大圆动得多一点，一圈 20~30 秒）。
+// 相邻的圆大致朝同一个方向走（整团云在轻轻翻动），每个圆再带一点自己的小动作。只动位置、不动大小
+const wobX = (x, y, r, ph) => (4.5 + 0.12 * r) * (0.85 * Math.sin(flowT * 0.24 + x * 0.011 + y * 0.004) + 0.3 * Math.sin(flowT * 0.3 + ph * 6.283));
+const wobY = (x, y, r, ph) => (4.5 + 0.12 * r) * (0.65 * Math.sin(flowT * 0.2 + y * 0.013 - x * 0.006 + 1.7) + 0.25 * Math.cos(flowT * 0.28 + ph * 6.283));
+function uploadCircles(t) {
+  gl.activeTexture(gl.TEXTURE3);                            // 用第 3 号纹理单元，不要动到别的纹理
+  const gw = Math.ceil(W / CELL_G) + 7, gh = Math.ceil(H / CELL_G) + 7;   // 左、上多 4 格（右下方的云影要用到画面外的云），右、下多 3 格
+  if (!circTex || gw !== cgW || gh !== cgH) {
+    cgW = gw; cgH = gh;
+    if (circTex) gl.deleteTexture(circTex);
+    circTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, circTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, gw * CIRC_K, gh);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    circBuf = new Float32Array(gw * CIRC_K * gh * 4);
+  }
+  // 图标周围云团的圆：只在图标挪动时（场在过渡）每帧重算，平时每 0.5 秒重算一次（呼吸很慢，看不出跳）
+  const morphing = curMix < 1 || !massList || massList.W !== W || massList.H !== H;
+  if (morphing || t - massT > 0.5) { massList = buildMassCircles(); massList.W = W; massList.H = H; massT = t; }
+  const list = massList.slice();
+  for (let i = 0; i < list.length; i += 4) {
+    const x = list[i], y = list[i + 1], r = list[i + 2], ph = list[i + 3];
+    // 每一帧连续地算：位置漂得更开、半径慢慢呼吸，再乘一层随时间流动的噪声 → 轮廓上的鼓包时大时小（云在变形），不会一跳一跳
+    // 动感主要靠整团一起起伏（下面的 bw，和着色器同一个公式）；单个鼓包只轻轻动，不能漂离、也不能缩没，否则边缘会露出平的主体、甩出小碎点
+    const shape = 1 + 0.1 * (vnoise(x * 0.006 + flowT * 0.07, y * 0.006 - flowT * 0.06, 91) * 2 - 1);
+    const sway = 1.15;             // 每个鼓包漂的幅度也在慢慢变
+    // 和着色器里云团主体的扭动用同一个公式（主体在 q + bw 处取场，屏幕上就整体挪了 -bw）：圆跟着主体一起动，边缘不会错开起毛
+    const bwx = (Math.sin(y * 0.0055 + t * 0.21) + 0.6 * Math.sin(x * 0.0035 - t * 0.13)) * 9.0;
+    const bwy = (Math.cos(x * 0.0050 + t * 0.18) + 0.6 * Math.sin(y * 0.0040 + t * 0.11)) * 9.0;
+    list[i] = x - bwx + sway * wobX(x, y, r, ph); list[i + 1] = y - bwy + sway * wobY(x, y, r, ph);
+    list[i + 2] = r * shape * (1 + 0.05 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283));
+  }
+  // 天上的小云
+  for (const c of skyClouds) {
+    const g = c.grow * c.grow * (3 - 2 * c.grow);
+    c.circles.forEach((cir4, i) => {
+      const [dx, dy, r, ph] = cir4;
+      const gi = c.grow >= 1 ? 1 : sstep(0, 1, g * 1.6 - 0.6 * ph);      // 各个圆错开长出 / 缩回：整朵云不是一下子等比缩放
+      const rb = r * gi * (1 + 0.04 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283 + i));
+      if (rb > 0.5) list.push(c.x + dx + (cir4[4] || 0) + wobX(dx, dy, r, ph), c.y + dy + (cir4[5] || 0) + wobY(dx, dy, r, ph), rb, ph);   // 天上的云：按云自己的坐标算，整朵飘的时候也在轻轻翻动
+    });
+  }
+  // 分到格子里（圆盖到的每个格子都放一份；一个格子放不下就留大的）
+  circBuf.fill(0);
+  const cnt = new Uint8Array(gw * gh);
+  const order = [];
+  for (let i = 0; i < list.length; i += 4) order.push(i);
+  order.sort((a, b) => list[b + 2] - list[a + 2]);
+  for (const i of order) {
+    const x = list[i], y = list[i + 1], r = list[i + 2] + 6;
+    const x0 = Math.max(0, Math.floor((x - r) / CELL_G) + 4), x1 = Math.min(gw - 1, Math.floor((x + r) / CELL_G) + 4);
+    const y0 = Math.max(0, Math.floor((y - r) / CELL_G) + 4), y1 = Math.min(gh - 1, Math.floor((y + r) / CELL_G) + 4);
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      const ci = gy * gw + gx;
+      const nx = Math.max((gx - 4) * CELL_G, Math.min(x, (gx - 3) * CELL_G)), ny = Math.max((gy - 4) * CELL_G, Math.min(y, (gy - 3) * CELL_G));
+      if ((nx - x) * (nx - x) + (ny - y) * (ny - y) > r * r) continue;   // 圆碰不到这个格子
+      if (cnt[ci] >= CIRC_K) continue;
+      const o = ((gy * gw + gx) * CIRC_K + cnt[ci]++) * 4;
+      circBuf[o] = x; circBuf[o + 1] = y; circBuf[o + 2] = list[i + 2]; circBuf[o + 3] = list[i + 3];
+    }
+  }
+  circStats = { circles: list.length / 4, maxPerCell: Math.max(...cnt) };
+  gl.bindTexture(gl.TEXTURE_2D, circTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw * CIRC_K, gh, gl.RGBA, gl.FLOAT, circBuf);
+}
+
+/* ======================================================================
+   桌面图标（DOM）
+   ====================================================================== */
+const desktop = document.getElementById('desktop');
+let widgets = [];                                 // macOS 桌面小组件的矩形（CSS px）：和图标一样参与地形，但分享时不画成示例图标
+let icons = [], layoutKind = 'mine', selected = null, drag = null, extraIdx = 0, layoutCapacity = 0;
+const grid = { cols: 1, rows: 1 };
+let DW = innerWidth - SAFE.r, DH = innerHeight - TASKBAR;
+const ripples = [];
+function computeGrid() {
+  DW = innerWidth - SAFE.r; DH = innerHeight - TASKBAR;
+  grid.cols = Math.max(1, Math.floor((DW - GRID_X0) / CELL_W));
+  grid.rows = Math.max(1, Math.floor((DH - GRID_Y0) / CELL_H));
+}
+const cellPos = (c, r) => ({ x: GRID_X0 + c * CELL_W, y: GRID_Y0 + r * CELL_H });
+const occupied = (x, y, self) => icons.some(ic => ic !== self && Math.abs(ic.x - x) < CELL_W / 2 && Math.abs(ic.y - y) < CELL_H / 2);
+function nearestFreeCell(cx, cy, self) {
+  let best = null, bd = Infinity;
+  for (let c = 0; c < grid.cols; c++) for (let r = 0; r < grid.rows; r++) {
+    const pos = cellPos(c, r);
+    if (occupied(pos.x, pos.y, self)) continue;
+    const dd = Math.hypot(pos.x + CELL_W / 2 - cx, pos.y + CELL_H / 2 - cy);
+    if (dd < bd) { bd = dd; best = pos; }
+  }
+  return best;
+}
+const isWater = (x, y) => curS(x, y) > 4;
+function addRipple(x, y, str = 1) {
+  ripples.push({ x, y, t0: performance.now(), str });
+  if (ripples.length > 6) ripples.shift();
+}
+function addIcon([name, type], pos, born = false) {
+  const el = document.createElement('div');
+  el.className = 'icon' + (born ? ' born' : '');
+  el.innerHTML = `<div class="glyph"><svg viewBox="0 0 48 48">${glyphOf(name, type)}</svg></div><div class="label">${name}</div>`;
+  el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px';
+  desktop.appendChild(el);
+  const ic = { name, type, x: pos.x, y: pos.y, w: el.offsetWidth, h: el.offsetHeight, el };
+  icons.push(ic); bindDrag(ic);
+  return ic;
+}
+function setPos(ic, x, y) { ic.x = x; ic.y = y; ic.el.style.left = x + 'px'; ic.el.style.top = y + 'px'; }
+function select(ic) {
+  if (selected) selected.el.classList.remove('sel');
+  selected = ic;
+  if (ic) ic.el.classList.add('sel');
+}
+function bindDrag(ic) {
+  const el = ic.el;
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.stopPropagation(); select(ic);
+    el.setPointerCapture(e.pointerId); el.classList.remove('settle');
+    drag = { ic, sx: e.clientX, sy: e.clientY, ox: ic.x, oy: ic.y, moved: false };
+  });
+  el.addEventListener('pointermove', e => {
+    if (!drag || drag.ic !== ic) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true; el.classList.add('drag');
+    el.style.left = drag.ox + dx + 'px'; el.style.top = drag.oy + dy + 'px';
+  });
+  const end = (e, cancel) => {
+    if (!drag || drag.ic !== ic) return;
+    const d = drag; drag = null;
+    el.classList.remove('drag');
+    if (!d.moved) return;
+    let nx = cancel ? d.ox : d.ox + (e.clientX - d.sx), ny = cancel ? d.oy : d.oy + (e.clientY - d.sy);
+    nx = Math.min(Math.max(nx, SAFE.l), DW - ic.w); ny = Math.min(Math.max(ny, SAFE.t), DH - ic.h);
+    if (P.snap && !cancel) { const c = nearestFreeCell(nx + ic.w / 2, ny + ic.h / 2, ic); if (c) { nx = c.x; ny = c.y; } }
+    if (Math.hypot(nx - d.ox, ny - d.oy) < 0.5) { setPos(ic, nx, ny); return; }
+    const cx = nx + ic.w / 2, cy = ny + ic.h / 2;
+    if (isWater(cx, cy)) addRipple(cx, cy, 1.3);
+    el.classList.add('settle'); setPos(ic, nx, ny);
+    commit();
+  };
+  el.addEventListener('pointerup', e => end(e, false));
+  el.addEventListener('pointercancel', e => end(e, true));
+}
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function applyLayout(kind) {
+  layoutKind = kind;
+  icons.forEach(ic => ic.el.remove()); icons = []; selected = null; extraIdx = 0;
+  computeGrid();
+  layoutCapacity = grid.cols * grid.rows;
+  if (kind === 'mine') {
+    for (const [c, r, name, type] of mineCells()) {
+      const pos = cellPos(Math.round(c * (grid.cols - 1) / 21), Math.round(r * (grid.rows - 1) / 9));
+      if (!occupied(pos.x, pos.y, null)) addIcon([name, type], pos);
+    }
+  } else if (kind === 'arranged') {
+    FILES.forEach((f, i) => { const c = Math.floor(i / grid.rows), r = i % grid.rows; if (c < grid.cols) addIcon(f, cellPos(c, r)); });
+  } else if (kind === 'messy') {
+    const rnd = mulberry32(20260928);
+    for (const f of FILES) for (let t = 0; t < 300; t++) {
+      const c = rnd() < 0.45 ? Math.floor(rnd() * Math.min(3, grid.cols)) : Math.floor(rnd() * grid.cols);
+      const pos = cellPos(c, Math.floor(rnd() * grid.rows));
+      if (!occupied(pos.x, pos.y, null)) { addIcon(f, pos); break; }
+    }
+  } else {
+    Array.from({ length: 10 }, (_, r) => [[0, r], [1, r]]).flat().concat([[2, 0], [2, 1], [2, 2], [3, 0], [3, 1], [3, 2], [Math.floor(grid.cols * 0.45), Math.floor(grid.rows * 0.5)]])
+      .forEach(([c, r], i) => addIcon(FILES[i], cellPos(Math.min(c, grid.cols - 1), Math.min(r, grid.rows - 1))));
+  }
+  commit(true);
+}
+
+/* ======================================================================
+   尺寸 / 主循环
+   ====================================================================== */
+function resize() {
+  W = innerWidth; H = innerHeight;
+  // 预览模式：页面按整块桌面的尺寸排版、再整体缩小显示，所以画布只需要很低的分辨率
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  // 按画布实际占的大小算（带小数：2560 宽的屏幕 150% 缩放是 1706.67，innerWidth 取整成 1707），
+  // 不然画布比屏幕多出一个像素，浏览器会把整幅画缩放一下贴上去，又发糊
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise();
+  allocField();
+}
+
+const T0 = performance.now();
+let lastT = 0, fpsEMA = 0, frameN = 0, frameMs = 0;
+const px = new Uint8Array(4);
+let paused = false;                              // 宿主通知：前台窗口最大化 / 全屏 → 暂停
+/* ---------- 夜晚：设置里"关闭 / 开启 / 自动（按本机时钟，傍晚渐暗、清晨渐亮）"；切换时慢慢过渡 ---------- */
+let nightCur = -1;
+function nightTarget() {
+  if (P.night === 1) return 1;
+  if (P.night !== 2) return 0;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return Math.max(ss(18.5, 20, h), 1 - ss(5, 6.5, h));
+}
+function nightMix(dt) {
+  const t = nightTarget();
+  nightCur = nightCur < 0 ? t : nightCur + (t - nightCur) * Math.min(1, dt * 1.2);
+  return nightCur;
+}
+/* ---------- 热气球：高处风大、飘得快；烧嘴点火时被抬高一点，之后慢慢落回 ---------- */
+const balloons = [];
+function newBalloon(x) {
+  return { x, y0: SAFE.t + 90 + Math.random() * Math.max(40, H - SAFE.t - TASKBAR - 240), sz: 1.25 + Math.random() * 0.8, c: 1 + Math.floor(Math.random() * 40),
+    ph: Math.random() * 9, v: 0.6 + Math.random() * 0.6, lift: 0, fire: 0, burn: 0, next: 1.5 + Math.random() * 8, vis: 0, dying: false };
+}
+function stepBalloons(dt, t) {
+  const want = Math.round(P.balloons);
+  // 数量变化：多的淡出后再移除，新的淡入（不突然出现 / 消失）
+  const liveB = balloons.filter(b => !b.dying);
+  for (let i = want; i < liveB.length; i++) liveB[i].dying = true;
+  for (let n = liveB.length; n < want; n++) balloons.push(newBalloon(SAFE.l + Math.random() * (W - SAFE.l - SAFE.r)));
+  const span = Math.max(200, H - SAFE.t - TASKBAR);
+  for (const b of balloons) {
+    const alt = Math.min(1, Math.max(0, 1 - (b.y0 - SAFE.t) / span));            // 越高风越大
+    b.x += (2 + 10 * alt * b.v * (0.25 + 0.75 * P.flow)) * (0.8 + 0.3 * b.sz) * dt;
+    b.y0 = Math.min(H - TASKBAR - 120, Math.max(SAFE.t + 70, b.y0 + 1.4 * Math.sin(t * 0.045 + b.ph * 3) * dt));
+    b.next -= dt;
+    if (b.next <= 0) { b.burn = 1.3; b.next = 5 + Math.random() * 8; }
+    const on = b.burn > 0; if (on) b.burn -= dt;
+    b.fire += ((on ? 1 : 0) - b.fire) * Math.min(1, dt * 2.2);       // 火苗缓缓升起 / 收回
+    b.lift += ((on ? -9 : 0) - b.lift) * Math.min(1, dt * 0.9);
+    b.vis = b.dying ? Math.max(0, b.vis - dt * 0.5) : Math.min(1, b.vis + dt * 0.5);
+    { const pu = cursorPush(b.x, b.y0 + b.lift, 170, 70), rate = pu && pu[2] > 0.02 ? 1.6 * Math.max(0.6, P.curAmt || 1) : 0.3;       // 光标掠过时气球被缓缓推开，再飘回
+      b.ox = (b.ox || 0) + ((pu ? pu[0] : 0) - (b.ox || 0)) * Math.min(1, dt * rate); b.oy = (b.oy || 0) + ((pu ? pu[1] * 0.5 : 0) - (b.oy || 0)) * Math.min(1, dt * rate); }
+    if (b.x - 110 > W) { const k = b.dying; Object.assign(b, newBalloon(-120)); b.dying = k; }   // 完全飘出画面外才从另一侧重来（气球半宽约 70px）
+  }
+  for (let i = balloons.length - 1; i >= 0; i--) if (balloons[i].dying && balloons[i].vis <= 0) balloons.splice(i, 1);
+}
+const balBuf = new Float32Array(24), bal2Buf = new Float32Array(24);
+
+/* ---------- 天上的小东西：V 字雁群、椋鸟群（boids）、纸飞机 / 风筝 / 孔明灯、流星 ---------- */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const angLerp = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const BIRD_N = 48;                                   // 0~15 雁群，16~47 椋鸟群
+const birdBuf = new Float32Array(BIRD_N * 4), boxBuf = new Float32Array(8);
+const vFlock = { on: false, wait: 3, b: [], L: null }, mFlock = { on: false, wait: 10, b: [], C: null, T: null };
+function spawnV() {
+  const dir = Math.random() < 0.5 ? 1 : -1, n = 7 + Math.floor(Math.random() * 7), sp = rnd(42, 58);
+  const L = { x: dir > 0 ? -90 : W + 90, y: rnd(SAFE.t + 50, Math.max(SAFE.t + 130, H * 0.5)), h: dir > 0 ? rnd(-0.1, 0.06) : Math.PI + rnd(-0.06, 0.1), sp, tw: rnd(0, 9) };
+  vFlock.L = L; vFlock.on = true;
+  vFlock.b = Array.from({ length: n }, (_, i) => ({ x: L.x - Math.cos(L.h) * i * 12 + rnd(-8, 8), y: L.y + rnd(-24, 24), vx: Math.cos(L.h) * sp, vy: Math.sin(L.h) * sp, h: L.h, s: rnd(4.3, 5.6) }));
+}
+function stepV(dt, t) {
+  const F = vFlock, L = F.L, base = Math.cos(L.h) >= 0 ? 0 : Math.PI;
+  L.h += (0.06 * Math.sin(t * 0.13 + L.tw) + 0.04 * Math.sin(t * 0.31 + L.tw * 2) + (base - L.h) * 0.05) * dt;   // 缓慢转向，大体保持水平
+  L.x += Math.cos(L.h) * L.sp * dt; L.y += Math.sin(L.h) * L.sp * dt;
+  const c = Math.cos(L.h), s = Math.sin(L.h), br = 1 + 0.12 * Math.sin(t * 0.4 + L.tw);   // 队形缓慢地一松一紧
+  F.b.forEach((b, i) => {
+    const row = Math.ceil(i / 2), side = i === 0 ? 0 : (i % 2 ? -1 : 1), ox = -row * 15 * br, oy = side * row * 11 * br;
+    const tx = L.x + c * ox - s * oy + 4 * Math.sin(t * 0.9 + i * 1.7), ty = L.y + s * ox + c * oy + 3 * Math.sin(t * 0.7 + i * 2.3);
+    let wx = c * L.sp + (tx - b.x) * 0.9, wy = s * L.sp + (ty - b.y) * 0.9;           // 想要的速度：跟上领头鸟 + 回到自己的位置
+    F.b.forEach((o, j) => { if (j === i) return; const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy); if (d < 11 && d > 0.01) { wx += dx / d * (11 - d) * 2.5; wy += dy / d * (11 - d) * 2.5; } });
+    const k = Math.min(1, dt * 2.5); b.vx += (wx - b.vx) * k; b.vy += (wy - b.vy) * k;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.h = angLerp(b.h, Math.atan2(b.vy, b.vx), Math.min(1, dt * 4));
+  });
+  if ((c > 0 && L.x > W + 140) || (c < 0 && L.x < -140)) { F.on = false; F.wait = rnd(14, 45); }
+}
+function spawnM() {
+  const dir = Math.random() < 0.5 ? 1 : -1, n = 24 + Math.floor(Math.random() * 8);
+  const C = { x: dir > 0 ? -160 : W + 160, y: rnd(SAFE.t + 130, Math.max(SAFE.t + 200, H * 0.6)), vx: dir * rnd(24, 34), ph: rnd(0, 9) };
+  mFlock.C = C; mFlock.on = true;
+  mFlock.b = Array.from({ length: n }, () => { const a = rnd(0, 6.283), r = rnd(0, 60), h = dir > 0 ? rnd(-0.6, 0.6) : Math.PI + rnd(-0.6, 0.6), v = rnd(52, 70);
+    return { x: C.x + Math.cos(a) * r, y: C.y + Math.sin(a) * r * 0.6, vx: Math.cos(h) * v, vy: Math.sin(h) * v, h, s: rnd(2.3, 3.0) }; });
+}
+function stepM(dt, t) {
+  const F = mFlock, C = F.C, B = F.b;
+  C.x += C.vx * dt; C.y += 5 * Math.sin(t * 0.2 + C.ph) * dt;
+  const tx = C.x + 80 * Math.sin(t * 0.37 + C.ph), ty = C.y + 48 * Math.cos(t * 0.29 + C.ph * 1.3);   // 目标点绕着整体打转，群就一团一团地变形
+  let cx = 0, cy = 0; for (const b of B) { cx += b.x; cy += b.y; } cx /= B.length; cy /= B.length;
+  B.forEach((b, i) => {
+    let ax = 0, ay = 0, avx = 0, avy = 0, nn = 0;
+    B.forEach((o, j) => { if (j === i) return; const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy);
+      if (d < 70) { avx += o.vx; avy += o.vy; nn++; }
+      if (d < 15 && d > 0.01) { ax -= dx / d * (15 - d) * 9; ay -= dy / d * (15 - d) * 9; } });
+    if (nn) { ax += (avx / nn - b.vx) * 1.4; ay += (avy / nn - b.vy) * 1.4; }
+    ax += (cx - b.x) * 0.35 + (tx - b.x) * 0.22; ay += (cy - b.y) * 0.35 + (ty - b.y) * 0.22;
+    ax += 14 * Math.sin(t * 1.3 + i * 5.1); ay += 14 * Math.cos(t * 1.1 + i * 3.7);
+    b.vx += ax * dt; b.vy += ay * dt;
+    const sp = Math.hypot(b.vx, b.vy), k = Math.min(Math.max(sp, 48), 74) / (sp || 1); b.vx *= k; b.vy *= k;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.h = angLerp(b.h, Math.atan2(b.vy, b.vx), Math.min(1, dt * 5));
+  });
+  if ((C.vx > 0 && C.x > W + 200) || (C.vx < 0 && C.x < -200)) { F.on = false; F.wait = rnd(20, 60); }
+}
+function packBirds() {
+  birdBuf.fill(0); boxBuf.fill(0);
+  [[vFlock, 0], [mFlock, 16]].forEach(([F, o], fi) => {
+    if (!F.on) return;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    F.b.forEach((b, i) => { birdBuf.set([b.x, b.y, b.h, b.s], (o + i) * 4); x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x); y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y); });
+    boxBuf.set([x0 - 12, y0 - 12, x1 + 12, y1 + 12], fi * 4);
+  });
+}
+const toy = { on: false, kind: 0, x: 0, y: 0, vx: 0, vy: 0, size: 5, t: 0, wait: 7, ang: 0 };   // 0 纸飞机 / 1 风筝 / 2 孔明灯（夜里）
+function spawnToy() {
+  const night = nightCur > 0.5, dir = Math.random() < 0.5 ? 1 : -1;
+  toy.kind = night ? 2 : (Math.random() < 0.55 ? 0 : 1); toy.on = true; toy.t = 0; toy.dir = dir;
+  if (toy.kind === 0) { toy.size = 5; toy.x = dir > 0 ? -40 : W + 40; toy.y = rnd(SAFE.t + 60, H * 0.4); toy.vx = dir * rnd(16, 24); }
+  else if (toy.kind === 1) { toy.size = 6; toy.x = dir > 0 ? -50 : W + 50; toy.y = rnd(SAFE.t + 70, H * 0.4); toy.vx = dir * rnd(8, 13); }
+  else { toy.size = 4.5; toy.x = rnd(W * 0.15, W * 0.85); toy.y = H * rnd(0.6, 0.85); toy.vx = dir * rnd(3, 7); }
+  toy.y0 = toy.y;
+}
+function stepToy(dt, t) {
+  toy.t += dt; toy.x += toy.vx * dt;
+  if (toy.kind === 0) { toy.y = toy.y0 + 28 * Math.sin(toy.t * 0.28) + toy.t * 1.2; toy.ang = Math.atan2(28 * 0.28 * Math.cos(toy.t * 0.28) + 1.2, toy.vx); }   // 一起一伏地滑翔
+  else if (toy.kind === 1) { toy.y = toy.y0 + 7 * Math.sin(toy.t * 0.5); toy.ang = 0.25 * Math.sin(toy.t * 0.8) + 0.08 * toy.dir; }
+  else { toy.y -= (8 + 2 * Math.sin(toy.t * 0.6)) * dt; toy.ang = 0; }
+  if (toy.x < -80 || toy.x > W + 80 || toy.y < -40 || toy.y > H + 60) { toy.on = false; toy.wait = rnd(30, 75); }
+}
+const shoot = { on: false, t: 0, dur: 0.9, x: 0, y: 0, ang: 0, wait: 5 };
+function stepSky(dt, t) {
+  const day = nightCur < 0.5, ok = nightCur >= 0 && !paused;
+  if (vFlock.on) stepV(dt, t); else if (day && (vFlock.wait -= dt) <= 0) spawnV();
+  if (mFlock.on) stepM(dt, t); else if (day && (mFlock.wait -= dt) <= 0) spawnM();
+  if (!day && nightCur > 0.8) {   // 夜里鸟群归巢：不再出现新的
+    if (vFlock.on && vFlock.L) vFlock.L.sp = Math.max(vFlock.L.sp, 70); }
+  packBirds();
+  if (toy.on) stepToy(dt, t); else if ((toy.kind === 2 ? nightCur > 0.6 : day) && ok && (toy.wait -= dt) <= 0) spawnToy();
+  if (shoot.on) {
+    shoot.t += dt; shoot.x += Math.cos(shoot.ang) * 620 * dt; shoot.y += Math.sin(shoot.ang) * 620 * dt;
+    if (shoot.t > shoot.dur) { shoot.on = false; shoot.wait = rnd(6, 22); }
+  } else if (nightCur > 0.7 && (shoot.wait -= dt) <= 0) {
+    const a = rnd(0.35, 0.8); shoot.on = true; shoot.t = 0; shoot.ang = Math.random() < 0.5 ? a : Math.PI - a;
+    shoot.x = rnd(W * 0.2, W * 0.9); shoot.y = rnd(SAFE.t + 10, H * 0.35);
+  }
+}
+let nextT30 = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; nextT30 = 0; return; }
+  if (P.cap30) {                                    // 30fps 稳定节拍：固定 33.3ms 网格，4ms 提前量，不随 rAF 抖动
+    if (nextT30 && now + 4 < nextT30) return;
+    nextT30 = nextT30 && now - nextT30 < 60 ? nextT30 + 1000 / 30 : now + 1000 / 30;
+  }
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  if (lastT) fpsEMA = fpsEMA ? fpsEMA * 0.9 + (1 / dt) * 0.1 : 1 / dt;
+  lastT = now;
+  const e = Math.min(Math.max((now - morphT0) / morphDur, 0), 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  stepSkyClouds(dt);
+  { const tt = (now - T0) / 1000; stepBalloons(dt, tt); stepSky(dt, tt); }
+  draw(now);
+  if (++frameN % 10 === 0 && SHOW_DIAGNOSTICS) updateStats();
+}
+function draw(now) {
+  const measure = SHOW_DIAGNOSTICS && frameN % 20 === 0, t0 = measure ? performance.now() : 0;
+  // 隐藏男孩时只保留路线状态，小猫仍能独立显示并避开男孩再次出现的路线。
+  const boy=typeof prepareMeadowBoy==='function'?prepareMeadowBoy(now,P.showBoy===1):null;
+  const actor=P.showBoy===1?boy:null;
+  const cat=P.showCat===1&&typeof prepareMeadowCat==='function'?prepareMeadowCat(boy,now):null;
+  // 官网不加载人物脚本，沿用原来的草地着色器和开销。
+  if(actor&&!actorPR)actorPR=program(FS.replace('#version 300 es','#version 300 es\n#define MEADOW_ACTOR'));
+  // 两次绘制共享本帧云数据，不额外重算、上传云团。
+  uploadCircles((now - T0) / 1000);
+  const render=(renderer,withCat)=>{
+    const { p, U } = renderer;
+    gl.useProgram(p);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+    gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+    gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);   // 和画布的实际像素对齐（innerWidth、innerHeight 是取整过的）
+    gl.uniform2f(U.uGrid, Gw, Gh);
+    gl.uniform1f(U.uScale, cv._scale);
+    gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+    gl.uniform1f(U.uStep, STEP);
+    gl.uniform1f(U.uMix, curMix);
+    gl.uniform1f(U.uTime, (now - T0) / 1000);
+    const nightNow = nightMix(Math.min(0.1, Math.max(0, (now - (draw.lastNightT || now)) / 1000)));
+    gl.uniform1f(U.uNight, nightNow);
+    gl.uniform1f(U.uFireflies, nightNow > 0.01 ? P.fireflies * 0.6 : 0);
+    window.meadowLantern = P.lantern === 1 && nightNow > 0.5 ? 1 : 0;   // 夜里男孩收起风筝、提着灯
+    draw.lastNightT = now;
+    gl.uniform1f(U.uDebug, P.debug ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, circTex); gl.uniform1i(U.uCirc, 3);
+    gl.uniform2f(U.uCGrid, cgW, cgH); gl.uniform1f(U.uCellG, CELL_G);
+    gl.uniform1f(U.uEdge, P.edge);
+    if (U.uBal) {
+      const t = (now - T0) / 1000; balBuf.fill(0); bal2Buf.fill(0);
+      balloons.map(b => ({ b, y: b.y0 + b.lift + 5 * Math.sin(t * 0.4 + b.ph) + 2.2 * Math.sin(t * 0.93 + b.ph * 2) })).sort((p, q) => p.b.sz - q.b.sz).slice(0, 6)
+        .forEach((o, i) => { balBuf.set([o.b.x + (o.b.ox || 0), o.y + (o.b.oy || 0), o.b.sz, o.b.c], i * 4); bal2Buf[i * 4] = o.b.fire; bal2Buf[i * 4 + 1] = o.b.vis * o.b.vis * (3 - 2 * o.b.vis); });
+      gl.uniform4fv(U.uBal, balBuf); gl.uniform4fv(U.uBal2, bal2Buf); gl.uniform1i(U.uBalN, Math.min(6, balloons.length));
+      gl.uniform4fv(U.uBird, birdBuf); gl.uniform4fv(U.uBox, boxBuf);
+      gl.uniform4f(U.uGl, toy.x, toy.y, toy.ang, toy.size); gl.uniform1f(U.uGlK, toy.kind);
+      gl.uniform1f(U.uGlA, toy.on ? Math.min(1, toy.t / 3) : 0);
+      gl.uniform4f(U.uShoot, shoot.x, shoot.y, shoot.ang, shoot.on ? Math.sin(Math.PI * shoot.t / shoot.dur) : 0);
+    }
+    if(actor){
+      gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,actor.actor);gl.uniform1i(U.uActor,5);
+      gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,actor.shadow);gl.uniform1i(U.uActorShadow,6);
+      gl.uniform4f(U.uActorRect,...actor.rect);
+      gl.uniform4f(U.uLamp,...(actor.lamp||[0,0,1]),window.meadowLantern&&actor.lamp?1:0);
+    }
+    if(withCat){
+      gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,cat.texture);gl.uniform1i(U.uCat,8);
+      gl.uniform4f(U.uCatRect,...cat.rect);gl.uniform2f(U.uCatShadow,...cat.shadow);
+      gl.uniform1f(U.uCatTail,cat.tail);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  render(actor?actorPR:PR,false);
+  if(cat){
+    if(actor&&!catActorPR)catActorPR=program(FS.replace('#version 300 es','#version 300 es\n#define MEADOW_ACTOR\n#define MEADOW_CAT'));
+    if(!actor&&!catPR)catPR=program(FS.replace('#version 300 es','#version 300 es\n#define MEADOW_CAT'));
+    const k=cv._scale,[x,y,w,h]=cat.bounds;
+    const left=Math.max(0,Math.floor(x*k)),top=Math.max(0,Math.floor(y*k));
+    const right=Math.min(cv.width,Math.ceil((x+w)*k)),bottom=Math.min(cv.height,Math.ceil((y+h)*k));
+    gl.enable(gl.SCISSOR_TEST);gl.scissor(left,cv.height-bottom,Math.max(0,right-left),Math.max(0,bottom-top));
+    try{render(actor?catActorPR:catPR,true);}finally{gl.disable(gl.SCISSOR_TEST);}
+  }
+  if (measure) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); frameMs = performance.now() - t0; }
+}
+
+/* ======================================================================
+   面板
+   ====================================================================== */
+const statsEl = document.getElementById('stats');
+const GPU = (() => {
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  return name.replace(/^ANGLE \([^,]+,\s*/, '').replace(/\s*\(0x[0-9a-f]+\).*$/i, '')
+    .replace(/\s*(Direct3D|vs_|OpenGL).*$/, '').replace(/\(R\)|\(TM\)/g, '').trim();
+})();
+function updateStats() {
+  statsEl.innerHTML =
+    `<span class="live">● 动画中 · ${fpsEMA.toFixed(0)} fps</span><br>GPU ${GPU}<br>` +
+    `单帧 ${frameMs.toFixed(1)} ms · 陆地场 ${fieldMs.toFixed(0)} ms<br>` +
+    `画布 ${cv.width}×${cv.height} · 图标 ${icons.length}`;
+}
+function syncPanel() {
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.v === layoutKind));
+  document.querySelectorAll('.toggles input').forEach(inp => { inp.checked = P[inp.dataset.key]; });
+}
+const slidersEl = document.getElementById('sliders');
+for (const s of SLIDERS) {
+  const wrap = document.createElement('div');
+  wrap.className = 'slider';
+  wrap.innerHTML = `<div class="row"><span>${s.label}</span><span></span></div><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${P[s.key]}">`;
+  const out = wrap.querySelector('.row span:last-child'), inp = wrap.querySelector('input');
+  out.textContent = s.fmt(P[s.key]);
+  inp.addEventListener('input', () => {
+    P[s.key] = +inp.value; out.textContent = s.fmt(P[s.key]);
+    if (s.act === 'field') refresh();
+    else if (s.act === 'size') { resize(); refresh(); }
+  });
+  slidersEl.appendChild(wrap);
+}
+document.querySelector('.seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  applyLayout(b.dataset.v); syncPanel();
+});
+document.querySelectorAll('.toggles input').forEach(inp => inp.addEventListener('change', () => {
+  P[inp.dataset.key] = inp.checked;
+}));
+document.getElementById('collapse').addEventListener('click', () => {
+  const p = document.getElementById('panel');
+  p.classList.toggle('collapsed');
+  document.getElementById('collapse').textContent = p.classList.contains('collapsed') ? '+' : '–';
+});
+// 换一张：新的种子（设置窗口的"刷新"、面板上的"换一张"）。已经知道图标在哪了就从头再来一遍开场；
+// 壁纸 / 预览刚打开、还不知道图标在哪的时候只记下种子（等图标来了再按它画）
+let iconsSeen = !(WALL || PREVIEW);
+function reseed(v) {
+  seed = v; buildNoise();
+  if (!iconsSeen) return;
+  commit(true);
+}
+document.getElementById('btnSeed').addEventListener('click', () => reseed((Math.random() * 1e6) | 0));
+document.getElementById('btnAdd').addEventListener('click', () => {
+  const f = EXTRA[extraIdx++ % EXTRA.length];
+  let pos = null;
+  for (let t = 0; t < 300 && !pos; t++) {
+    const c = cellPos(Math.floor(Math.random() * grid.cols), Math.floor(Math.random() * grid.rows));
+    if (!occupied(c.x, c.y, null)) pos = c;
+  }
+  if (!pos) return;
+  const ic = addIcon(f, pos, true);
+  select(ic);
+  if (isWater(pos.x + ic.w / 2, pos.y + ic.h / 2)) addRipple(pos.x + ic.w / 2, pos.y + ic.h / 2, 1.3);
+  commit();
+});
+desktop.addEventListener('pointerdown', e => {
+  select(null);
+  if (isWater(e.clientX, e.clientY)) addRipple(e.clientX, e.clientY);
+});
+addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+    const ic = selected; select(null); ic.el.remove(); icons = icons.filter(x => x !== ic); commit();
+  } else if (e.key === 'h' || e.key === 'H') document.getElementById('panel').classList.toggle('hidden');
+});
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => {
+    if (WALL || PREVIEW) { resize(); refresh(); skyClouds.length = 0; return; }
+    resize(); computeGrid();
+    if (grid.cols * grid.rows > layoutCapacity && layoutCapacity < 40) { applyLayout(layoutKind); syncPanel(); return; }
+    for (const ic of icons) setPos(ic, Math.min(ic.x, Math.max(SAFE.l, DW - ic.w)), Math.min(ic.y, Math.max(SAFE.t, DH - ic.h)));
+    refresh();
+  }, 100);
+});
+function tickClock() {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  document.getElementById('clock').innerHTML = `${z(d.getHours())}:${z(d.getMinutes())}<br>${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+if (SHOW_DIAGNOSTICS) { setInterval(tickClock, 15000); tickClock(); }
+
+/* ---------- 启动 ---------- */
+window.__dbg = {
+  P, applyLayout,
+  bench() {
+    const ts = [];
+    for (let i = 0; i < 10; i++) { const a = performance.now(); draw(performance.now()); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - a); }
+    ts.sort((a, b) => a - b);
+    return { frame: +ts[5].toFixed(1), canvas: cv.width + 'x' + cv.height, gpu: GPU };
+  },
+};
+resize();
+buildNoiseTex();
+if (!WALL) addEventListener('mousemove', e => cursorIn(e.clientX, e.clientY));
+if (WALL || PREVIEW) startHostedMode();
+else { applyLayout('mine'); syncPanel(); }
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   托管模式：画面由外部驱动
+   - 壁纸模式（?wallpaper=1）：桌面宿主 host/Deskland.exe 通过 WebView2 发消息
+   - 预览模式（?preview=1）：设置窗口（settings.html）通过 iframe 的 postMessage 发消息
+   消息：icons（真实图标矩形，物理像素）/ settings（参数，部分更新）/ reset（恢复默认）/ pause
+   ====================================================================== */
+// 应用设置：只接受面板上有的参数；云团大小要重算场
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // 设置窗口的"刷新"：换一张（桌面和预览用同一个种子）
+  let field = false, adaptiveChanged = false;
+  for (const k in v) {
+    if (k === 'widgetLand') { if (typeof v[k] === 'number' && v[k] >= 0 && v[k] <= 2 && v[k] !== P[k]) { P[k] = v[k]; field = true; } continue; }
+    if ((!SLIDERS.some(s => s.key === k) && !DISPLAY_KEYS.includes(k) && !CURSOR_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    // 开关只收 0 / 1；夜晚 0 关 / 1 开 / 2 自动；萤火虫是 0~1 的比例
+    if (k === 'night' ? ![0, 1, 2].includes(v[k]) : k === 'fireflies' ? !(v[k] >= 0 && v[k] <= 1) : k === 'curAmt' ? !(v[k] >= 0.2 && v[k] <= 2) : (DISPLAY_KEYS.includes(k) || CURSOR_KEYS.includes(k)) && v[k] !== 0 && v[k] !== 1) continue;
+    P[k] = v[k];
+    if (k === 'adaptive') adaptiveChanged = true;
+    if (k === 'sigma') field = true;
+  }
+  if (adaptiveChanged && FB) commit();
+  else if (field && FB) refresh();
+
+}
+
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('')
+    + widgets.map(ic => `<div class="ghost widget" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"></div>`).join('');
+}
+
+function startHostedMode() {
+  document.body.classList.add('wall');
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  commit(true);                                   // 先是一片草地（还不知道图标在哪）
+  let first = true, firstIconsFrame = -1;
+  const settlePaused = () => {
+    if (!paused || !iconsSeen) return;
+    // 暂停冻结动画，但隐藏/显示桌面图标后仍应更新一次静态云层。
+    curMix = 1; morphT0 = -1e9; massList = null;
+    draw(performance.now());
+  };
+  const handle = m => {
+    if (m.t === 'pause') {
+      const next = PREVIEW ? false : m.v;
+      if (next === paused) return;
+      if (!next && curMix < 1) {
+        // 从实际显示的混合比例恢复时钟；分享功能也可能临时修改 paused。
+        const progress = curMix < 0.5 ? Math.sqrt(curMix / 2) : 1 - Math.sqrt((1 - curMix) / 2);
+        morphT0 = performance.now() - progress * morphDur;
+      }
+      paused = next;
+      // 首次布局尚未绘制时补上静态画面；已在过渡的云团只冻结，不跳到终点。
+      if (paused && frameN === firstIconsFrame) settlePaused();
+      return;
+    }
+    if (m.t === 'cursor') { const kk = window.devicePixelRatio || 1; if (Number.isFinite(m.x) && Number.isFinite(m.y)) cursorIn(m.x / kk, m.y / kk); return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // 物理像素 → CSS 像素
+    const rect = ([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k });
+    const valid = a => Array.isArray(a) ? a.filter(q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && q[2] > q[0] && q[3] > q[1]) : [];   // 宿主数据坏了也不让页面出错
+    icons = m.vis ? valid(m.r).map(rect) : [];
+    widgets = valid(m.w).map(rect);
+    syncWidgetPuffs();   // macOS 宿主另发桌面小组件（Windows 宿主没有这个字段）
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    if (first) firstIconsFrame = frameN;
+    commit(first);                                // 第一次：云慢慢长出来；之后：云跟着图标平滑移动
+    first = false;
+    settlePaused();
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } if (m && typeof m === 'object') handle(m); });
+  host.postMessage('ready');
+}
+</script>
+<script src="share.js"></script>   <!-- 分享图片 / 分享动画（示例图标、名字是色块） -->
+</body>
+</html>

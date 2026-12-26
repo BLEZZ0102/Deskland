@@ -1,6 +1,17 @@
 {
   "name": "English",
   "ui": {
+    "autostartMac": "Open at login",
+    "autostartTitleMac": "Run Deskland automatically when you log in to your Mac",
+    "autostartBlockedMac": "Open at login may have been blocked",
+    "autostartWarnGenericMac": "Deskland didn't open automatically this time. Check System Settings → General → Login Items & Extensions and make sure Deskland is allowed.",
+    "helpWallpaperAMac": "If your Mac wallpaper rotates automatically, each change can briefly show through Deskland. Use a fixed wallpaper.",
+    "helpWallpaperStep1Mac": "Open System Settings → Wallpaper.",
+    "helpWallpaperStep2Mac": "Pick a still picture or colour and turn off ‘Shuffle’ / ‘Change picture’.",
+    "permTitle": "Allow Deskland to see where your icons are",
+    "permAccessibility": "To shape the scenery around your desktop icons, Deskland reads their positions from Finder. Turn on Deskland in System Settings → Privacy & Security → Accessibility, then come back. Until then the scene uses Finder automation, which is slower.",
+    "permAutomation": "Deskland can't read your desktop icons. Allow Deskland to control Finder in System Settings → Privacy & Security → Automation (or Accessibility), then come back.",
+    "permOpen": "Open System Settings",
     "adaptive": "Adaptive",
     "themes": "Themes",
     "collectionTitle": "Find your scenery.",
@@ -106,9 +117,32 @@
     "purchaseTheme": "“{name}” is included in the Wallpaper edition.",
     "purchaseMessage": "The preview includes Beach and Meadow forever. Get the Wallpaper edition to unlock more themes in the same Deskland app.",
     "purchaseLater": "Keep exploring",
-    "purchaseWebsite": "Visit website"
+    "purchaseWebsite": "Visit website",
+    "citySearch": "Search a city…",
+    "cityNone": "No matching city",
+    "cityOffline": "Couldn't reach the city search. Check your connection."
   },
   "host": {
+    "trayAutostartMac": "Open at Login",
+    "trayExitMac": "Quit (restore wallpaper)",
+    "trayMatchWallpaper": "Match system wallpaper",
+    "traySpacesAll": "Show on all desktops",
+    "traySpacesHere": "Use this desktop for Deskland",
+    "trayPauseCovered": "Pause when covered (save battery)",
+    "trayUpdate": "Check for Updates…",
+    "trayUpdateAvailable": "Update Deskland ({n} new)…",
+    "updateNone": "Deskland is up to date.",
+    "updateFound": "{n} new change(s) are in your repository. Update now? Deskland will pull them, rebuild (about a minute) and restart.",
+    "updateNow": "Update now",
+    "updateLater": "Later",
+    "updateDirty": "Your source folder has uncommitted changes. Commit or stash them, then update again.",
+    "updateFailed": "The update didn't finish. Details: {path}",
+    "updateCheckFailed": "Couldn't check for updates: {msg}",
+    "trayPermission": "Allow icon tracking…",
+    "welcomeBodyMac": "Click the Deskland icon in the menu bar{hotkey} to open the menu.",
+    "welcomeHotkeyMac": " or press ⌃⌥H",
+    "errRebuiltMac": "The wallpaper window kept closing, so Deskland has stopped.",
+    "errNoDesktopMac": "Couldn't place the wallpaper window behind the desktop icons.",
     "traySettings": "Settings…",
     "trayPause": "Pause animation",
     "trayReload": "Reload",
@@ -253,7 +287,8 @@
       "groups": [
         "Shoreline",
         "Water",
-        "Details"
+        "Details",
+        "Night"
       ],
       "params": {
         "palms": {
@@ -285,6 +320,19 @@
           "label": "Seabirds",
           "hint": "Gulls gliding and circling overhead",
           "unit": ""
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
         }
       }
     },
@@ -392,7 +440,8 @@
       "groups": [
         "Around icons",
         "Clouds",
-        "Characters"
+        "Characters",
+        "Night"
       ],
       "params": {
         "sigma": {
@@ -422,6 +471,31 @@
             "Hide",
             "Show"
           ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "lantern": {
+          "label": "Boy's lantern",
+          "hint": "At night the boy puts his kite away and carries a small lantern",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "fireflies": {
+          "label": "Fireflies",
+          "hint": "How many fireflies glow over the meadow at night (hidden during the day)"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
         }
       }
     },
@@ -545,6 +619,2588 @@
           "label": "Sailing ships",
           "hint": "Hand-drawn galleons, schooners and cutters gently bobbing between the islands",
           "unit": ""
+        }
+      }
+    },
+    "lilypond": {
+      "name": "Lily Pond",
+      "desc": "Your icons float on open water ringed by lily pads and pink water lilies, with koi weaving beneath",
+      "groups": [
+        "Water",
+        "Wildlife",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Open water",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "pads": {
+          "label": "Lily pads",
+          "hint": "How thickly the pads cover the pond"
+        },
+        "koi": {
+          "label": "Koi",
+          "hint": "How many koi swim in the pond"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Water ripples",
+          "hint": "Rings spread across the water as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Pads bob",
+          "hint": "Lily pads bob as the rings pass",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Koi react",
+          "hint": "Koi dart away from a fast cursor and drift back curious when it rests",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lagoon": {
+      "name": "Lagoon",
+      "desc": "Your icons become white-sand islets in turquoise shallows and dark reefs; fish shoals drift by and the surf glows at night",
+      "groups": [
+        "Islands",
+        "Sea life",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "shallow": {
+          "label": "Shallow water",
+          "hint": "How far the turquoise shallows reach"
+        },
+        "reef": {
+          "label": "Reef",
+          "hint": "How much dark reef lies beyond the shallows"
+        },
+        "fish": {
+          "label": "Fish shoals",
+          "hint": "Each shoal is 8 fish that gather, turn and scatter together"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Water ripples",
+          "hint": "Rings spread across the shallows as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Sea life reacts",
+          "hint": "Shoals scatter, big animals veer away, crabs hide",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lakeside": {
+      "name": "Lakeside",
+      "desc": "Icons rest on grassy banks; stones show through clear water, cloud reflections drift and ducks trail V-shaped wakes",
+      "groups": [
+        "Shore",
+        "Lake",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Bank size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "stones": {
+          "label": "Stones",
+          "hint": "Stones visible in the shallows"
+        },
+        "reflect": {
+          "label": "Cloud reflections",
+          "hint": "How strongly clouds reflect on the water"
+        },
+        "ducks": {
+          "label": "Ducks",
+          "hint": "Number of ducks on the lake"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Water ripples",
+          "hint": "Rings spread across the lake as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Ducks react",
+          "hint": "Ducks paddle away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "opensky": {
+      "name": "Open Sky",
+      "desc": "A cartoon blue sky where icons sit on cotton-candy clouds and striped hot-air balloons drift by; stars and burner flames at night",
+      "groups": [
+        "Clouds",
+        "Sky",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Cloud size",
+          "hint": "How far the clouds around your icons spread out"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "cover": {
+          "label": "Clouds in the sky",
+          "hint": "How many clouds drift across the open sky"
+        },
+        "flow": {
+          "label": "Drift speed",
+          "hint": "How fast the clouds drift and their puffs change"
+        },
+        "balloons": {
+          "label": "Balloons",
+          "hint": "Hot-air balloons drifting behind the clouds"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Clouds part",
+          "hint": "Clouds part and balloons drift aside as the cursor passes, then settle back",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "opensea": {
+      "name": "Open Sea",
+      "desc": "Deep blue sea from above: icons sit on scrubby sandbars ringed by surf while sailboats leave white wakes; lanterns at night",
+      "groups": [
+        "Islets",
+        "Sea",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Islet size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "caps": {
+          "label": "Whitecaps",
+          "hint": "How many whitecaps break on the sea"
+        },
+        "boats": {
+          "label": "Sailboats",
+          "hint": "Number of sailboats"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Ripples and foam",
+          "hint": "Rings spread across the sea with sparkling foam on the crests",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Dolphins and gulls react",
+          "hint": "Dolphins and gulls veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "woodland": {
+      "name": "Woodland",
+      "desc": "A forest from above: icons sit in flowery clearings among round and spiky treetops that sway in the wind; fireflies at night",
+      "groups": [
+        "Clearing",
+        "Forest",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Clearing size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "flowers": {
+          "label": "Wildflowers",
+          "hint": "How many little flowers dot the clearings"
+        },
+        "wind": {
+          "label": "Wind",
+          "hint": "How much the treetops sway; 0 means still"
+        },
+        "birds": {
+          "label": "Birds",
+          "hint": "Birds that now and then fly over"
+        },
+        "shimmer": {
+          "label": "Summer haze",
+          "hint": "A hot-afternoon wobble over the whole forest; 0 turns it off"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Canopy rustle",
+          "hint": "Nearby treetops rustle as the cursor sweeps past",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Animals react",
+          "hint": "Birds and butterflies scatter, deer look up, fireflies gather to a resting cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "blossom": {
+      "name": "Blossom Orchard",
+      "desc": "Watercolour orchard on cream paper: translucent pink, peach and apricot canopies with inked branches and falling petals",
+      "groups": [
+        "Orchard",
+        "Petals",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Open space",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "density": {
+          "label": "Tree density",
+          "hint": "How closely the trees are planted"
+        },
+        "petals": {
+          "label": "Falling petals",
+          "hint": "How many petals drift on the breeze"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Stream ripples",
+          "hint": "Rings spread across the stream as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Petals swirl",
+          "hint": "Falling petals are pushed and swirled by the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Birds startle",
+          "hint": "Perched birds take flight when the cursor rushes past",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "inktown": {
+      "name": "Ink Town",
+      "desc": "A pen-drawn town on cream paper with rows of houses and a winding river; icons sit in open squares and windows glow at night",
+      "groups": [
+        "Squares",
+        "Town",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Square size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "river": {
+          "label": "River",
+          "hint": "A river winding through town",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "trees": {
+          "label": "Trees",
+          "hint": "Trees around squares and yards"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Ink ripples",
+          "hint": "Ink-line rings spread across the river as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Swallows veer",
+          "hint": "Swallows veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "rooftops": {
+      "name": "Rooftops",
+      "desc": "A colourful old town from above with terracotta roofs, pastel walls and a canal; icons sit on stone squares and windows glow at night",
+      "groups": [
+        "Squares",
+        "Town",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Square size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "canal": {
+          "label": "Canal",
+          "hint": "A canal through town",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "color": {
+          "label": "Colourful roofs",
+          "hint": "How many blue and green roofs mix in"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Canal ripples",
+          "hint": "Rings spread across the canal as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Laundry gusts",
+          "hint": "Hanging laundry flutters as the cursor sweeps past",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Pigeons scatter",
+          "hint": "Pigeons veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "atlas": {
+      "name": "Atlas",
+      "desc": "A hand-drawn continent on aged paper: icons form inland seas with rippled coasts, among mountains, forests, towns and dotted trails",
+      "groups": [
+        "Seas",
+        "Land",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Sea size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Winding coast",
+          "hint": "How much the coastline twists"
+        },
+        "mountains": {
+          "label": "Mountains",
+          "hint": "How many mountain ranges"
+        },
+        "forests": {
+          "label": "Forests",
+          "hint": "How much forest"
+        },
+        "rose": {
+          "label": "Compass rose",
+          "hint": "Compass rose in the corner",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Ink ripples",
+          "hint": "Ink-line rings spread across the sea as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Gulls veer",
+          "hint": "Gulls veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "seachart": {
+      "name": "Sea Chart",
+      "desc": "An old sea chart: icons become islands with depth lines and rhumb lines, ships and a whale pass by, and lighthouses sweep at night",
+      "groups": [
+        "Islands",
+        "At sea",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Winding coast",
+          "hint": "How much the coastline twists"
+        },
+        "ships": {
+          "label": "Ships",
+          "hint": "Number of ships"
+        },
+        "whale": {
+          "label": "Whales",
+          "hint": "Number of whales"
+        },
+        "lighthouses": {
+          "label": "Lighthouses",
+          "hint": "Lighthouses on the headlands",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Ink ripples",
+          "hint": "Ink-line rings spread across the sea as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Gulls veer",
+          "hint": "Gulls veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "floatisles": {
+      "name": "Floating Isles",
+      "desc": "Mossy floating rock islands in the mist under each icon cluster; nearby islands are tied with vines, waterfalls spill into the clouds and plants glow at night",
+      "groups": [
+        "Islands",
+        "Sky",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "depth": {
+          "label": "Island depth",
+          "hint": "How far the rock hangs below each island"
+        },
+        "vines": {
+          "label": "Vines",
+          "hint": "Vines between nearby islands",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "falls": {
+          "label": "Waterfalls",
+          "hint": "How many waterfalls spill from the islands"
+        },
+        "fliers": {
+          "label": "Fliers",
+          "hint": "Bird flocks and gliding creatures"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Mist parts",
+          "hint": "Mist and drifting seeds part around the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Fliers veer away",
+          "hint": "Birds and gliders veer away from the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "aquarium": {
+      "name": "Aquarium",
+      "desc": "A bright reef tank: icons sit on coral rocks; clownfish, tangs, angelfish and neon tetra schools by day, glowing jellies and lanternfish when the lights go out",
+      "groups": [
+        "Tank",
+        "Fish",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Rock size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "kelp": {
+          "label": "Kelp",
+          "hint": "Kelp rising from the sand"
+        },
+        "bubbles": {
+          "label": "Bubbles",
+          "hint": "Rising bubbles"
+        },
+        "fish": {
+          "label": "Fish amount",
+          "hint": "Scales both the daytime and night-time fish"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Bubble trail",
+          "hint": "A short stream of bubbles follows fast cursor motion",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Kelp sway",
+          "hint": "Kelp sways with the cursor as it sweeps past",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Fish reactions",
+          "hint": "Fish come curious to a resting cursor and dart away from fast motion",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "deepsea": {
+      "name": "Deep Sea",
+      "desc": "By day the sunlit zone: fish schools, a turtle, a manta and sharks hunting; at night the midnight zone: glowing fish, jellies, a giant squid and an anglerfish on the prowl",
+      "groups": [
+        "Seamounts",
+        "Ocean",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Seamount size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "life": {
+          "label": "Sea life",
+          "hint": "How much sea life there is"
+        },
+        "snow": {
+          "label": "Marine snow",
+          "hint": "Drifting marine snow"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Glow trail",
+          "hint": "Bioluminescent sparkles left in the water as the cursor moves at night",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Creature reactions",
+          "hint": "Shoals scatter when the cursor sweeps through them",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "cosmos": {
+      "name": "Cosmos",
+      "desc": "Deep space: icons rest on cratered asteroids beside a ringed planet; comets, little rockets and satellites drift by; colourful nebulae by day, starfield at night",
+      "groups": [
+        "Space",
+        "Traffic",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Asteroid size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "nebula": {
+          "label": "Nebula",
+          "hint": "How colourful the nebulae are"
+        },
+        "planet": {
+          "label": "Ringed planet",
+          "hint": "A ringed planet in open space",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "traffic": {
+          "label": "Traffic",
+          "hint": "Comets, rockets and satellites"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Gravity lens",
+          "hint": "Stars and nebula bend gently around the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Comets and craft steer",
+          "hint": "Comets and satellites curve toward the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "alienworld": {
+      "name": "Alien World",
+      "desc": "A purple alien surface: icons on lavender plateaus among glowing mushrooms, crystals and pools; six-legged critters roam and a saucer drifts over; everything glows at night",
+      "groups": [
+        "Surface",
+        "Locals",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Plateau size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "flora": {
+          "label": "Alien flora",
+          "hint": "How many glowing mushrooms and crystals"
+        },
+        "critters": {
+          "label": "Critters",
+          "hint": "How many six-legged critters"
+        },
+        "ufo": {
+          "label": "Saucers",
+          "hint": "Flying saucers drifting over"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Pool ripples",
+          "hint": "Rings spread across the pools as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Spore attraction",
+          "hint": "Floating spores drift toward the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Moths approach",
+          "hint": "Night moths flutter toward the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "portalhop": {
+      "name": "Portal Hop",
+      "desc": "A weird other-dimension sky: icons on floating islands while a beat-up saucer car hops between swirling green portals and one-eyed blobs bounce around",
+      "groups": [
+        "Dimension",
+        "Residents",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "weird": {
+          "label": "Weirdness",
+          "hint": "How strange the sky gets"
+        },
+        "portals": {
+          "label": "Portals",
+          "hint": "Number of portals"
+        },
+        "blobs": {
+          "label": "Blobs",
+          "hint": "One-eyed blobs hopping around"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Spore swirl and portal flare",
+          "hint": "Spores swirl toward the cursor and nearby portals flare",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "synthwave": {
+      "name": "Synthwave",
+      "desc": "A neon grid bent around your icons like gravity wells, light-cycles turning on the grid and pulses rippling out; vaporwave pastels by day, deep neon at night",
+      "groups": [
+        "Grid",
+        "Riders",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Platform size",
+          "hint": "How much space opens up around your icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "bend": {
+          "label": "Grid bend",
+          "hint": "How much icons bend the grid"
+        },
+        "pulse": {
+          "label": "Pulses",
+          "hint": "Light pulses rippling out from icons"
+        },
+        "riders": {
+          "label": "Light-cycles",
+          "hint": "Light-cycles racing the grid"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Gravity well",
+          "hint": "Grid lines gather toward the cursor like a gravity well",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Riders avoid cursor",
+          "hint": "Light-cycles route around the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lavafield": {
+      "name": "Lava Field",
+      "desc": "Icons rest on cooled basalt islands amid slow rivers of lava; dark crust plates drift and split to reveal glowing cracks while steam vents hiss and embers and ash float by",
+      "groups": [
+        "Layout",
+        "Lava",
+        "Air",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island reach",
+          "hint": "Size of the basalt island around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Shore wobble",
+          "hint": "How curvy the island edges are"
+        },
+        "flow": {
+          "label": "Flow speed",
+          "hint": "Speed of lava flow and plate drift"
+        },
+        "crust": {
+          "label": "Crust",
+          "hint": "How much of the lava is covered by dark crust plates"
+        },
+        "lakes": {
+          "label": "Lakes",
+          "hint": "How large the lava lakes are"
+        },
+        "heat": {
+          "label": "Heat",
+          "hint": "Lava brightness and how strongly it lights the rock"
+        },
+        "steam": {
+          "label": "Steam",
+          "hint": "How many steam vents there are"
+        },
+        "embers": {
+          "label": "Embers",
+          "hint": "Density of embers and drifting ash"
+        },
+        "haze": {
+          "label": "Haze",
+          "hint": "Amount of drifting volcanic smoke"
+        },
+        "shimmer": {
+          "label": "Heat shimmer",
+          "hint": "Rising heat above the lava makes the view wobble; 0 turns it off"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Lava stir",
+          "hint": "Lava seams glow and embers scatter near the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "rainwindow": {
+      "name": "Rain Window",
+      "desc": "A fogged rainy window onto a blurred city: each raindrop is a tiny lens showing the city upside down; icons sit on wiped clear glass and drops slide around them",
+      "groups": [
+        "Glass & City",
+        "Rain",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Wipe size",
+          "hint": "How much clear glass is wiped around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "blur": {
+          "label": "Blur",
+          "hint": "How soft the distant city is"
+        },
+        "bokeh": {
+          "label": "Bokeh size",
+          "hint": "Size of the light discs"
+        },
+        "city": {
+          "label": "Lights",
+          "hint": "Amount of windows and street lights"
+        },
+        "fog": {
+          "label": "Fog",
+          "hint": "Condensation on the glass"
+        },
+        "rain": {
+          "label": "Rain",
+          "hint": "How many drops"
+        },
+        "refr": {
+          "label": "Refraction",
+          "hint": "How wide a view each drop shows"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Finger wipe",
+          "hint": "The cursor wipes clear glass like a finger; it fogs back over about 8 s",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "frostlake": {
+      "name": "Frost Lake",
+      "desc": "A frozen winter lake from above: icons on snowy islands, cracked black ice full of bubbles, skaters etching fading trails; at night the aurora reflects on the ice and the cabin windows glow",
+      "groups": [
+        "Islands",
+        "Ice",
+        "Life",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "Snow spread around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Shore wobble",
+          "hint": "How irregular the shoreline is"
+        },
+        "trees": {
+          "label": "Pines",
+          "hint": "Density of pine trees"
+        },
+        "cracks": {
+          "label": "Cracks",
+          "hint": "Amount of cracks and trapped bubbles"
+        },
+        "snowfall": {
+          "label": "Snowfall",
+          "hint": "Snowflake density (0 = none)"
+        },
+        "aurora": {
+          "label": "Aurora",
+          "hint": "Strength of the aurora at night"
+        },
+        "skaters": {
+          "label": "Skaters",
+          "hint": "Number of skaters"
+        },
+        "critters": {
+          "label": "Hares and foxes",
+          "hint": "Hares by day, arctic foxes by night"
+        },
+        "birds": {
+          "label": "Birds",
+          "hint": "Ravens by day, snowy owls by night"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Frost breath",
+          "hint": "A faint frosty haze trails the cursor across the ice",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Snow scatter",
+          "hint": "A fast cursor blows the falling snow aside",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Skaters react",
+          "hint": "Skaters veer away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "autumnpond": {
+      "name": "Autumn Pond",
+      "desc": "Icons rest on mossy banks above a dark pond carrying drifting red and golden leaves that pile against the shore; a new leaf now and then flutters down, water striders skate by, and the moon lights the leaves at night",
+      "groups": [
+        "Pond",
+        "Leaves",
+        "Wildlife",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Bank size",
+          "hint": "How far the mossy bank spreads around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "flow": {
+          "label": "Current",
+          "hint": "Speed of the current that carries the leaves"
+        },
+        "rain": {
+          "label": "Rain",
+          "hint": "Amount of raindrop ripples on the water"
+        },
+        "leaves": {
+          "label": "Leaf density",
+          "hint": "How many leaves float on the pond"
+        },
+        "fall": {
+          "label": "Falling leaves",
+          "hint": "New leaves fluttering down per minute, 0 for none"
+        },
+        "striders": {
+          "label": "Water striders",
+          "hint": "Striders skating on the water by day"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Water ripples",
+          "hint": "Rings spread across the pond as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Leaves drift",
+          "hint": "Ripples push floating leaves and a fast cursor blows falling ones",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Striders react",
+          "hint": "Pond skaters dart away from a fast cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "circuitboard": {
+      "name": "Circuit Board",
+      "desc": "A macro view of a circuit board: icon clusters become black chips with pins, copper traces run between them at 90° and 45°, data pulses race along and LEDs blink; at night the traces glow like neon data streams",
+      "groups": [
+        "Traces",
+        "Board",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Routing reach",
+          "hint": "How far dense routing spreads around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "density": {
+          "label": "Trace density",
+          "hint": "How many copper traces"
+        },
+        "pulse": {
+          "label": "Data pulses",
+          "hint": "Pulses running along traces; 0 turns them off"
+        },
+        "board": {
+          "label": "Board colour",
+          "hint": "Solder mask colour",
+          "options": [
+            "Green",
+            "Blue",
+            "Black"
+          ]
+        },
+        "gloss": {
+          "label": "Mask gloss",
+          "hint": "Strength of the glossy highlights"
+        },
+        "parts": {
+          "label": "SMD parts",
+          "hint": "How many SMD parts; 0 means none"
+        },
+        "shimmer": {
+          "label": "Heat shimmer",
+          "hint": "Warm chips make the air around them shimmer; 0 turns it off"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "zengarden": {
+      "name": "Zen Garden",
+      "desc": "Icons become moss-covered rock islands in raked white gravel; ripples follow the icons and settle into straight lines far away; a maple over a bamboo fence drops red leaves, and at night the stone lantern glows",
+      "groups": [
+        "Garden",
+        "Light",
+        "Scenery",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Ripple reach",
+          "hint": "How far the rings follow the icons before turning into straight lines"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "isle": {
+          "label": "Moss island size",
+          "hint": "Width of the moss island around icons"
+        },
+        "rake": {
+          "label": "Rake spacing",
+          "hint": "How far apart the raked lines are"
+        },
+        "stones": {
+          "label": "Stones",
+          "hint": "Amount of rocks and stepping stones"
+        },
+        "shade": {
+          "label": "Dappled shade",
+          "hint": "Strength of the drifting light and shade; 0 for none"
+        },
+        "leaves": {
+          "label": "Falling leaves",
+          "hint": "Roughly how many maple leaves fall per minute; 0 for none"
+        },
+        "bird": {
+          "label": "Bird",
+          "hint": "A sparrow that visits the gravel by day",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Gravel furrow",
+          "hint": "The cursor draws a soft furrow in the gravel that smooths over in about 6 seconds",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Leaves pushed",
+          "hint": "Leaves are pushed aside and the maple sways",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Bird and dragonfly flee",
+          "hint": "The bird hops away and the dragonfly flies off",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "dunes": {
+      "name": "Dunes",
+      "desc": "Your icons become oases in a sea of sharp-crested dunes with palms, ponds and tents; wind blows sand off the crests, a camel caravan leaves fading footprints, and at night campfires glow and sand foxes roam",
+      "groups": [
+        "Oasis",
+        "Dunes",
+        "Life",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Oasis size",
+          "hint": "How big the oasis around your icons is"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "palms": {
+          "label": "Palms",
+          "hint": "How many palms ring the oases"
+        },
+        "dune": {
+          "label": "Dune size",
+          "hint": "Spacing of the dunes; larger is broader"
+        },
+        "wind": {
+          "label": "Wind",
+          "hint": "Blowing sand, ripples, footprint fading and dust devils"
+        },
+        "shimmer": {
+          "label": "Heat shimmer",
+          "hint": "Heat shimmer over the sun-baked sand; 0 turns it off"
+        },
+        "caravan": {
+          "label": "Caravan",
+          "hint": "Number of camels; 0 for none"
+        },
+        "lizards": {
+          "label": "Lizards",
+          "hint": "Lizards by day; sand foxes follow at night"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "Pond ripples",
+          "hint": "Ripples on oasis ponds and dust rings on the sand",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curPush": {
+          "label": "Blown sand",
+          "hint": "A fast cursor blows a streak of sand off the surface",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Animals react",
+          "hint": "Lizards and foxes dart away from the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "metropolis": {
+      "name": "Metropolis",
+      "desc": "A modern city seen straight down from a drone: blocks, a river and traffic, with your icons resting in parks; by day towers cast long shadows, at night the grid glows with streetlights, headlight streams and blinking beacons",
+      "groups": [
+        "Parks",
+        "City",
+        "Traffic",
+        "Cursor",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Park size",
+          "hint": "How much room around the icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "green": {
+          "label": "Greenery",
+          "hint": "Trees in parks, street trees and roof gardens"
+        },
+        "tower": {
+          "label": "Tower height",
+          "hint": "How tall the towers get, and how long their shadows are"
+        },
+        "river": {
+          "label": "River width",
+          "hint": "River through the city; 0 hides it"
+        },
+        "traffic": {
+          "label": "Traffic",
+          "hint": "Cars and buses on the roads"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curRipple": {
+          "label": "River ripples",
+          "hint": "Rings spread across the river as the cursor moves",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Pedestrians step aside",
+          "hint": "Park pedestrians step away from the cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "glow": {
+          "label": "Light intensity",
+          "hint": "Brightness of streetlights, headlights and rooftop lights at night"
+        }
+      }
+    },
+    "seasons": {
+      "name": "Four Seasons Forest",
+      "desc": "A drone's-eye forest: your icons sit in clearings and trees fill everything else; choose pine, spring, summer, autumn, cherry blossom or winter, and set the weather: clear, cloudy, rain, snow, fog or wind",
+      "groups": [
+        "Season & Weather",
+        "Clearings",
+        "Forest",
+        "Cursor",
+        "Night"
+      ],
+      "params": {
+        "season": {
+          "label": "Season",
+          "hint": "Auto: temperate cities follow the calendar; tropical cities like those in India follow local climate (Feb–Mar blossom, Apr–May summer, Jun–Sep monsoon green, Oct–Nov autumn colours, Dec–Jan pine). Tour: a new season every 4 hours",
+          "options": [
+            "Pine",
+            "Spring",
+            "Summer",
+            "Autumn",
+            "Cherry blossom",
+            "Winter",
+            "Auto",
+            "Tour"
+          ]
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "weather": {
+          "label": "Weather",
+          "hint": "Live: updates every 20 minutes from the chosen city's real weather (Open-Meteo; only the city's coordinates are sent)",
+          "options": [
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Live"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "sigma": {
+          "label": "Clearing size",
+          "hint": "How far clearings reach around icons"
+        },
+        "warp": {
+          "label": "Edge wobble",
+          "hint": "How irregular clearing edges are"
+        },
+        "density": {
+          "label": "Tree density",
+          "hint": "Lower values show more ground between trees"
+        },
+        "wildlife": {
+          "label": "Wildlife",
+          "hint": "Number of birds and deer"
+        },
+        "cursor": {
+          "label": "Cursor effects",
+          "hint": "Master switch for everything below; faster moves stir more",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curAmt": {
+          "label": "Intensity",
+          "hint": "How strong and how quick the reactions to your cursor are"
+        },
+        "curPush": {
+          "label": "Leaves, snow and rain swirl",
+          "hint": "Falling leaves, snow and rain are pushed aside; treetops sway",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "curLife": {
+          "label": "Animals react",
+          "hint": "Birds scatter, deer walk away, fireflies gather to a resting cursor",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "kites": {
+      "name": "Kite Festival",
+      "desc": "A rooftop view of an old city at festival time: duelling kites, circling pigeons, and by night string lights, diyas and sky lanterns",
+      "groups": [
+        "Rooftops",
+        "Life",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Terrace size",
+          "hint": "How far the open terraces spread around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Edge waviness",
+          "hint": "Irregularity of the terrace edge"
+        },
+        "laundry": {
+          "label": "Laundry",
+          "hint": "Amount of drying saris and laundry lines"
+        },
+        "kites": {
+          "label": "Kites",
+          "hint": "Kites in the air at once; fewer at night and in rain"
+        },
+        "pigeons": {
+          "label": "Pigeon flocks",
+          "hint": "Number of circling flocks"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "lights": {
+          "label": "Lights",
+          "hint": "Brightness and amount of string lights, diyas and lanterns"
+        }
+      }
+    },
+    "fjord": {
+      "name": "Glacier Fjord",
+      "desc": "A drone view of a deep arctic fjord. Icons become ice floes with turquoise edges and pale submerged skirts, brash ice drifts, orcas surface to breathe, seals haul out on the edges and an expedition boat cruises by; in the polar night the calm water reflects aurora and stars",
+      "groups": [
+        "Ice",
+        "Wildlife",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Floe size",
+          "hint": "How big the ice around icons is"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Edge warp",
+          "hint": "How irregular the ice edges are"
+        },
+        "brash": {
+          "label": "Brash ice",
+          "hint": "Amount of drifting brash ice and growlers"
+        },
+        "orcas": {
+          "label": "Orcas",
+          "hint": "Number of orcas in the pod"
+        },
+        "seals": {
+          "label": "Seals",
+          "hint": "How many seals rest on the ice"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "aurora": {
+          "label": "Aurora",
+          "hint": "Strength of the aurora reflection at night"
+        }
+      }
+    },
+    "savanna": {
+      "name": "Savanna",
+      "desc": "A drone's-eye African savanna: icons rest in cool acacia shade while zebra and wildebeest migrate, elephants drink at the waterhole, giraffes browse and vultures circle",
+      "groups": [
+        "Shade",
+        "Land",
+        "Wildlife",
+        "Weather & time",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Shade size",
+          "hint": "Size of the shaded bare-earth pool around icons"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Edge irregularity",
+          "hint": "How irregular the shade edge is"
+        },
+        "trees": {
+          "label": "Acacia trees",
+          "hint": "How many acacias crowd the shade edge"
+        },
+        "water": {
+          "label": "Waterholes",
+          "hint": "Waterhole size; 0 removes the water"
+        },
+        "herds": {
+          "label": "Migrating herds",
+          "hint": "Groups of zebra and wildebeest"
+        },
+        "elephants": {
+          "label": "Elephant families",
+          "hint": "Three elephants per family, including a calf"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "orbital": {
+      "name": "Orbital Station",
+      "desc": "An original orbital station seen from straight above: icons become pressurised modules joined by lattice trusses, radiators and sun-tracking solar arrays; a cargo capsule docks, astronauts work outside and a robotic arm moves over a slowly turning Earth with city lights and storms at night",
+      "groups": [
+        "Modules",
+        "Exterior",
+        "Activity",
+        "Earth",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Module size",
+          "hint": "Hull size; larger merges neighbouring icons into longer modules"
+        },
+        "widgetLand": {
+          "label": "Around widgets",
+          "hint": "How far the land spreads around desktop widgets (separate from icons)"
+        },
+        "warp": {
+          "label": "Edge wobble",
+          "hint": "Keep low for a crisp, precise outline"
+        },
+        "arrays": {
+          "label": "Solar arrays",
+          "hint": "Size of the solar wings; near zero retracts them"
+        },
+        "traffic": {
+          "label": "Traffic",
+          "hint": "How often capsules dock and astronauts go outside; 0 stops both"
+        },
+        "earth": {
+          "label": "Cloud cover",
+          "hint": "How much of Earth is covered by cloud"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Auto follows sunrise and sunset, fading over about an hour at dusk and dawn (themes with weather use your chosen city)",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "lights": {
+          "label": "Floodlights",
+          "hint": "Brightness of the station floodlights at night"
         }
       }
     }
