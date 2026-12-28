@@ -1,0 +1,12 @@
+[Unit]
+Description=Movable desktop icons for COSMIC
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/cosmic-grid run
+Restart=on-failure
+RestartSec=2
+UMask=0077
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+cd "$HOME/.local/share/cosmic-grid"
+case "${1:-}" in
+ "" ) exec systemctl --user start cosmic-grid.service ;;
+ stop) systemctl --user stop cosmic-grid.service; exec /usr/bin/python3 grid.py restore ;;
+ start|restart|status) exec systemctl --user "$1" cosmic-grid.service ;;
+ uninstall) systemctl --user disable --now cosmic-grid.service
+ /usr/bin/python3 grid.py restore
+ unlink "$HOME/.config/systemd/user/cosmic-grid.service"
+ systemctl --user daemon-reload
+ unlink "$HOME/.local/bin/cosmic-grid"
+ echo "Native icons restored. Inactive files and layout retained in $PWD"; exit ;;
+esac
+export LD_LIBRARY_PATH="$PWD/deps/usr/lib/x86_64-linux-gnu"
+export GI_TYPELIB_PATH="$LD_LIBRARY_PATH/girepository-1.0"
+export GDK_BACKEND=wayland
+exec /usr/bin/python3 -u grid.py "$@"

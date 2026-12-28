@@ -1,0 +1,33 @@
+#!/bin/bash
+# Upgrade an existing COSMIC Grid installation or restore the previous code.
+set -eu
+umask 077
+cd "$(dirname "$(readlink -f "$0")")"
+app="$HOME/.local/share/cosmic-grid"
+test -f "$app/grid.py" && test -f "$app/layout.json" && test -d "$app/deps" || { echo 'Existing COSMIC Grid required'; exit 1; }
+test "$PWD" != "$app"
+backup="$app/backup/antarctica-branch"
+restore(){
+    cp -p "$backup/grid.py" "$app/grid.py"
+    if test -d "$app/antarctica"; then mv "$app/antarctica" "$backup/disabled-$(date +%s)"; fi
+    systemctl --user restart cosmic-grid.service
+}
+if [ "${1:-}" = rollback ]; then
+    test -f "$backup/grid.py"
+    restore
+    exit
+fi
+test ! -e "$app/antarctica" || { echo 'Antarctica already installed'; exit 1; }
+mkdir -p "$backup"
+cp -p "$app/grid.py" "$backup/grid.py"
+cp -p "$app/layout.json" "$backup/layout.json"
+mkdir "$app/antarctica"
+cp antarctica/*.py antarctica/*.frag "$app/antarctica/"
+cp grid.py "$app/grid.py.new"
+mv "$app/grid.py.new" "$app/grid.py"
+if ! systemctl --user restart cosmic-grid.service || ! (sleep 3 && systemctl --user is-active --quiet cosmic-grid.service); then
+    restore
+    echo 'Startup failed. Restored previous code.' >&2
+    exit 1
+fi
+echo "Running. Use ./apply-branch rollback to revert."

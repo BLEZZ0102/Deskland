@@ -1,0 +1,8 @@
+layout.json
+backup/
+deps/
+*.so
+__pycache__/
+*.new
+*.log
+/deps

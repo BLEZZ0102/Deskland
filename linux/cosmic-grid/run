@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$(readlink -f "$0")")"
+deps="$PWD/deps"
+if [ ! -d "$deps" ]; then deps="$HOME/.local/share/cosmic-grid/deps"; fi
+export LD_LIBRARY_PATH="$deps/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GI_TYPELIB_PATH="$deps/usr/lib/x86_64-linux-gnu/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+export GDK_BACKEND=wayland
+case "${1:-preview}" in
+ preview) exec /usr/bin/python3 preview.py "${2:-60}" ;;
+ test)
+    /usr/bin/python3 grid.py test
+    /usr/bin/python3 menu_test.py
+    /usr/bin/python3 render_check.py
+    /usr/bin/python3 scene_test.py ;;
+ *) echo 'Use ./run preview [seconds] or ./run test' >&2; exit 2 ;;
+esac
